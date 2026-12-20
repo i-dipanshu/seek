@@ -65,12 +65,20 @@
   // the tab Seek is open over, as the background named it; the toolbar popup and Seek's window use the active tab
   let hostId = null;
   const host = (id) => { hostId = Number.isInteger(id) ? id : null; };
+  // a cheap fingerprint of what was read: when nothing changed since the last open, the rows built then are kept (rebuilding
+  // them is the costliest step, tens of ms with a long history)
+  const sig = (d) => [d.here?.id, d.tabs.map((r) => `${r.tab.id}${r.u}${r.n}${r.tab.pinned ? 1 : 0}${r.tab.audible ? 1 : 0}`).join('|'),
+    d.closed.length, d.closed[0]?.u, d.bookmarks.length, d.top.length, d.recent.length, d.recent[0]?.u].join('#');
+  let lastSig = '';
+  // returns whether anything changed
   async function load() {
     const [here, tabs, closed, bookmarks, top, recent] = await Promise.all([Browser.here(hostId), Browser.tabs(), Browser.closed(),
       Browser.bookmarks(), Browser.topSites(), Browser.history('', HISTORY_PRELOAD)]);
     data = { here, tabs, closed, bookmarks, top, recent, extra: data.extra, windows: new Set(tabs.map((r) => r.tab.windowId)).size };
-    src = null;
-    return data;
+    const now = sig(data), changed = now !== lastSig;
+    lastSig = now;
+    if (changed) src = null;
+    return changed;
   }
   async function moreHistory(text) {
     const q = text.trim();

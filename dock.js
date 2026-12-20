@@ -199,8 +199,9 @@
     const [{ recent: seen = [] }, open, self] = await Promise.all([api.storage.local.get('recent'), api.tabs.query({}), me]);
     const live = new Map(open.map((t) => [t.id, t]));
     const keep = seen.filter((r) => live.has(r.id) && r.id !== self?.id).slice(0, RECENT);
-    const shots = await api.storage.local.get(keep.map((r) => `shot:${r.id}`));
-    return keep.map((r) => { const t = live.get(r.id); return { ...r, url: t.url, title: t.title || t.url, fav: t.favIconUrl || '', shot: shots[`shot:${r.id}`] || '' }; });
+    // the dock's small copy; a preview from before the small copies existed is used until the tab is captured again
+    const shots = await api.storage.local.get(keep.flatMap((r) => [`thumb:${r.id}`, `shot:${r.id}`]));
+    return keep.map((r) => { const t = live.get(r.id); return { ...r, url: t.url, title: t.title || t.url, fav: t.favIconUrl || '', shot: shots[`thumb:${r.id}`] || shots[`shot:${r.id}`] || '' }; });
   }
   // bring a tab forward and close this new tab, the way the address bar's "switch to tab" does
   async function go(t) {

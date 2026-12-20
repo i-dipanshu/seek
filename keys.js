@@ -81,7 +81,7 @@
     if (e.source !== window.parent || !e.data || typeof e.data.seek !== 'string') return;
     if (e.data.seek === 'focus') P.opened(e.data);
     else if (e.data.seek === 'close-request') P.close();
-    else if (e.data.seek === 'shot' && S.open) P.setGlass(e.data.shot);
+    else if (e.data.seek === 'shot' && S.open) P.setGlass(e.data.shot, e.data.pre);
   });
   window.addEventListener('focus', () => { if (S.open && !Menu.shown) ui.input.focus({ preventScroll: true }); });
 

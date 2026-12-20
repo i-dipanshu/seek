@@ -56,6 +56,7 @@
     catch (e) { console.warn('seek: top sites unavailable:', e.message); return []; }
   }
   const shot = async (tabId) => (await api.storage.local.get(`shot:${tabId}`))[`shot:${tabId}`] || '';
+  const full = async (tabId) => (await api.storage.local.get(`full:${tabId}`))[`full:${tabId}`] || '';
 
   // ---------- operations ----------
   async function go(tab) {
@@ -107,6 +108,6 @@
     return true;
   }
 
-  window.Browser = { here, tabs, history, bookmarks, closed, topSites, shot, go, open, close, reopen, pin, mute, reload, duplicate,
+  window.Browser = { here, tabs, history, bookmarks, closed, topSites, shot, full, go, open, close, reopen, pin, mute, reload, duplicate,
     detach, mergeWindows, forget, unbookmark, bookmark };
 })();

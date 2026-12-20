@@ -7,7 +7,9 @@
     token: $('#token'), foot: $('#foot'), hints: $('#hints'), crumb: $('#crumb'), body: $('.body') };
   const S = { items: [], sections: [], sel: 0, picked: new Set(), token: null, open: false, page: {}, undo: null, recall: -1, seq: 0, ghost: null };
   const inFrame = Core.mode === 'frame';
-  const FRESH_WAIT_MS = 120; // wait this long for fresh tabs before drawing what was loaded last time
+  const FRESH_WAIT_MS = 120;   // wait this long for fresh tabs before drawing what was loaded last time
+  const SETTLE_MS = 200;       // the open animation is over by then
+  const HISTORY_PAUSE_MS = 90; // a pause in typing this long asks the history for older pages
   const post = (msg) => window.parent.postMessage(msg, '*');
   // an empty new tab: the browser's own, or a new-tab page an extension (Seek's host, like a homepage) puts there
   const blank = (u) => !u || /^(chrome|edge):\/\/(newtab|new-tab-page)|^about:(blank|newtab)|^favorites:/.test(u)
@@ -37,8 +39,10 @@
     const at = was ? S.items.findIndex((r) => r.id === was) : -1;
     select(at >= 0 ? at : 0, { instant: !keep });
     ui.input.placeholder = S.token ? `Search ${S.token.label}` : 'Search tabs, history and the web';
+    // older history is asked for once typing pauses, not on every keystroke
+    clearTimeout(S.historyTimer);
     if (!keep && !S.token && text.trim().length >= 2) {
-      Core.moreHistory(text).then((added) => { if (added && my === S.seq) update(true); }).catch(fail);
+      S.historyTimer = setTimeout(() => Core.moreHistory(text).then((added) => { if (added && my === S.seq) update(true); }).catch(fail), HISTORY_PAUSE_MS);
     }
   }
   let raf = 0;
@@ -126,7 +130,13 @@
     async pin(t) { try { await Browser.pin(t); Hud.note(ui.foot, t.pinned ? 'Unpinned' : 'Pinned'); await refresh(); } catch (e) { fail(e); } },
     async mute(t) { try { await Browser.mute(t); Hud.note(ui.foot, t.mutedInfo?.muted ? 'Unmuted' : 'Muted'); await refresh(); } catch (e) { fail(e); } },
     async detach(tabs) { try { await Browser.detach(tabs); close({ instant: true }); } catch (e) { fail(e); } },
-    look() { Hud.look(ui.body, ui.pane.querySelector('.card:not(.leaving) .shot img')); },
+    // Quick Look grows the pane's picture at once, then swaps in the full-size one (kept apart so the pane decodes less)
+    look() {
+      Hud.look(ui.body, ui.pane.querySelector('.card:not(.leaving) .shot img'));
+      const id = S.items[S.sel]?.tab?.id;
+      if (id == null) return;
+      Browser.full(id).then((src) => { const big = ui.body.querySelector('.look img'); if (src && big) big.src = src; }).catch(() => {});
+    },
     scope(r) { const s = Sites.searchFor(r); if (s) enterScope(s); },
     filter(r) { setToken({ type: 'filter', filter: r.filter, label: r.n, glyph: r.glyph }); },
     async run(r) {
@@ -242,16 +252,19 @@
     Hud.note(ui.foot, `Seek can't open over ${site || 'this page'} yet: reload the page${blocked.why ? ` (${blocked.why})` : ''}`);
   }
   // the blurred page behind the panel; it can arrive a moment after the panel opens, and fades in
-  function setGlass(shot) {
+  // pre: already blurred by the background (a small picture, no CSS blur needed); builds that send the full screenshot
+  // (Orion's Home) get the blur in CSS
+  function setGlass(shot, pre = false) {
     const ok = typeof shot === 'string' && shot.startsWith('data:image/');
     ui.panel.classList.toggle('glass', ok);
+    ui.panel.classList.toggle('preblurred', ok && Boolean(pre));
     ui.spot.style.setProperty('--shot', ok ? `url("${shot}")` : 'none');
   }
-  async function opened({ text = '', shot = '', canPaste = false, tabId = null } = {}) {
+  async function opened({ text = '', shot = '', pre = false, canPaste = false, tabId = null } = {}) {
     S.page = { canPaste: Boolean(canPaste) };
     Core.host(tabId);
     if (!inFrame) blockedHint();
-    setGlass(shot);
+    setGlass(shot, pre);
     if (!S.open) {
       S.open = true;
       Detail.reset();
@@ -265,7 +278,8 @@
       const fresh = Core.load().catch(fail);
       if (Core.data.tabs.length || !(await Promise.race([fresh.then(() => true), sleep(FRESH_WAIT_MS)]))) {
         update();
-        fresh.then(() => { if (S.open) update(true); });
+        // fresh rows only when something changed, and after the open animation, so rebuilding them can't drop its frames
+        fresh.then((changed) => { if (changed) setTimeout(() => { if (S.open) update(true); }, SETTLE_MS); });
       } else update();
     }
     focus();

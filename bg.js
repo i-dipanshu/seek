@@ -3,9 +3,9 @@
 // only the visible tab can be captured, so one is taken when you switch to a tab and when it finishes loading.
 const api = globalThis.browser || globalThis.chrome;
 const KEEP = 40;            // tabs whose screenshots are kept
-const SHOT_WIDTH = 1600;    // preview width in px: the detail pane and Quick Look stay sharp on a Retina screen
 const SETTLE_MS = 450;      // let the page paint before capturing
-const SHOT_GAP_MS = 520;    // Chrome allows two captures a second
+const SHOT_GAP_MS = 520;
+const FRESH_SHOT_MS = 20000; // a page captured this recently isn't captured again    // Chrome allows two captures a second
 const WINDOW = { width: 780, height: 476 }; // Seek's own window, where neither the page nor the popup can be used
 let lastCapture = 0, queue = Promise.resolve();
 const shotAt = new Map(), pending = new Set();
@@ -48,7 +48,7 @@ async function openPopup(tab) {
 // the glass behind the panel is the tab's stored preview: taking a fresh picture first made Seek slow to appear
 // (and one taken after would show the panel itself). It is sent just after the panel opens.
 async function glass(tab) {
-  return (await api.storage.local.get(`shot:${tab.id}`))[`shot:${tab.id}`] || '';
+  return (await api.storage.local.get(`glass:${tab.id}`))[`glass:${tab.id}`] || '';
 }
 // Seek's own new tab hosts the panel itself (home.html loads overlay.js); browsers may report it as their new-tab address
 const NEW_TAB = /^(chrome:\/\/newtab\/?|about:newtab|about:home)$/;
@@ -84,36 +84,60 @@ async function toggleSearch() {
     return openPopup(tab);
   }
   const shot = await glass(tab);
-  if (shot) api.tabs.sendMessage(tab.id, { seek: 'shot', shot }).catch(() => {});
+  if (shot) api.tabs.sendMessage(tab.id, { seek: 'shot', shot, pre: true }).catch(() => {});
 }
 api.commands.onCommand.addListener((name) => { if (name === 'toggle-search') toggleSearch(); });
 api.action.onClicked.addListener(() => toggleSearch());
 
 // ---------- previews ----------
-async function shrink(dataUrl) {
-  try {
-    const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob());
-    const w = Math.min(SHOT_WIDTH, bmp.width), h = Math.round((bmp.height / bmp.width) * w);
-    const canvas = new OffscreenCanvas(w, h), g = canvas.getContext('2d');
-    g.fillStyle = '#fff'; // see-through pages would turn black in a JPEG
-    g.fillRect(0, 0, w, h);
-    g.drawImage(bmp, 0, 0, w, h);
-    const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer());
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return `data:image/jpeg;base64,${btoa(bin)}`;
-  } catch (e) {
-    console.warn('seek: kept the full-size preview, shrinking failed:', e.message);
-    return dataUrl;
+// each capture is kept at four sizes, so nothing decodes more pixels than it shows: full (Quick Look), shot (the
+// detail pane), thumb (the dock), glass (a small pre-blurred picture behind the panel, shown without a CSS blur)
+const SIZES = [['full', 1600, 0.9], ['shot', 960, 0.85], ['thumb', 256, 0.8]];
+const GLASS = { tiny: 40, w: 160, saturate: 1.8, quality: 0.8 };
+function canvasOf(src, w, h = Math.max(1, Math.round((src.height / src.width) * w))) {
+  const c = new OffscreenCanvas(w, h), g = c.getContext('2d');
+  g.fillStyle = '#fff'; // see-through pages would turn black in a JPEG
+  g.fillRect(0, 0, w, h);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src, 0, 0, w, h);
+  return c;
+}
+async function dataUrl(canvas, quality) {
+  const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality })).arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:image/jpeg;base64,${btoa(bin)}`;
+}
+// blur without a filter: shrink to a few dozen pixels, then smooth scaling spreads them back out; colour is boosted
+// the way macOS glass does it, pixel by pixel (cheap at this size, and the same in every browser)
+async function glassOf(bmp) {
+  const c = canvasOf(canvasOf(bmp, GLASS.tiny), GLASS.w), g = c.getContext('2d');
+  const img = g.getImageData(0, 0, c.width, c.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const grey = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    for (let k = 0; k < 3; k++) d[i + k] = Math.max(0, Math.min(255, grey + (d[i + k] - grey) * GLASS.saturate));
   }
+  g.putImageData(img, 0, 0);
+  return dataUrl(c, GLASS.quality);
+}
+async function sized(raw) {
+  const bmp = await createImageBitmap(await (await fetch(raw)).blob());
+  const out = {};
+  for (const [key, w, q] of SIZES) out[key] = await dataUrl(canvasOf(bmp, Math.min(w, bmp.width)), q);
+  out.glass = await glassOf(bmp);
+  return out;
 }
 // store a capture as the tab's preview; only the most recent KEEP tabs keep theirs
+const KINDS = ['full', 'shot', 'thumb', 'glass'];
+const keysOf = (id) => KINDS.map((k) => `${k}:${id}`);
 async function keep(tab, raw) {
-  shotAt.set(tab.id, Date.now());
+  shotAt.set(tab.id, { t: Date.now(), url: tab.url });
   const { order = [] } = await api.storage.local.get('order');
   const next = [tab.id, ...order.filter((id) => id !== tab.id)];
-  await api.storage.local.set({ [`shot:${tab.id}`]: await shrink(raw), order: next.slice(0, KEEP) });
-  const dropped = next.slice(KEEP).map((id) => `shot:${id}`);
+  let pics;
+  try { pics = await sized(raw); } catch (e) { console.warn('seek: no preview, resizing failed:', e.message); return; }
+  await api.storage.local.set({ ...Object.fromEntries(KINDS.map((k) => [`${k}:${tab.id}`, pics[k]])), order: next.slice(0, KEEP) });
+  const dropped = next.slice(KEEP).flatMap(keysOf);
   if (dropped.length) await api.storage.local.remove(dropped);
 }
 // one waiting preview per tab; a capture shows whatever is in front, so the tab must still be in front after it
@@ -124,6 +148,9 @@ async function shoot(tabId) {
     await sleep(SETTLE_MS);
     const tab = await api.tabs.get(tabId).catch(() => null);
     if (!tab?.active || closedToUs(tab.url)) return;
+    // the same page captured moments ago: keep that picture rather than encode another
+    const last = shotAt.get(tabId);
+    if (last && last.url === tab.url && Date.now() - last.t < FRESH_SHOT_MS) return;
     const raw = await capture(tab.windowId, { format: 'jpeg', quality: 95 }); // a PNG of a Retina screen is slow to encode
     if ((await api.tabs.get(tabId).catch(() => null))?.active) await keep(tab, raw);
   } catch (e) {
@@ -151,5 +178,5 @@ api.tabs.onRemoved.addListener(async (tabId) => {
   await api.storage.local.set({ recent: (await recentList()).filter((r) => r.id !== tabId) });
   const { order = [] } = await api.storage.local.get('order');
   await api.storage.local.set({ order: order.filter((id) => id !== tabId) });
-  await api.storage.local.remove(`shot:${tabId}`);
+  await api.storage.local.remove(keysOf(tabId));
 });

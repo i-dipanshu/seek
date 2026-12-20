@@ -11,9 +11,11 @@
   if (prev && typeof prev.dispose === 'function') prev.dispose();
 
   const TEXT = /^(text|search|url|email|tel|password|number)$/i;
-  let frame = null, ready = false, shown = false, typed = '', before = null, shot = '', tabId = null, lastToggle = 0;
-  const TOGGLE_GAP_MS = 400;
-  const SHORTCUT_T = false; // builds where ⌘T opens Seek (Orion's Home) set this to true // a shortcut seen by both the page and the background toggles once
+  let frame = null, ready = false, shown = false, typed = '', before = null, shot = '', pre = false, tabId = null, lastToggle = 0;
+  let unload = 0;
+  const TOGGLE_GAP_MS = 400; // a shortcut seen by both the page and the background toggles once
+  const UNLOAD_MS = 10 * 60 * 1000; // a closed panel is let go after this long
+  const SHORTCUT_T = false; // builds where ⌘T opens Seek (Orion's Home) set this to true
   // on an extension page (a new-tab page that hosts Seek) messages reach every such page: answer only for this tab
   let myTab = null;
   api.tabs?.getCurrent?.().then((t) => { myTab = t?.id ?? null; }).catch(() => {});
@@ -26,9 +28,10 @@
   const tell = (msg) => frame?.contentWindow?.postMessage(msg, '*');
   function hand() {
     frame.focus();
-    tell({ seek: 'focus', text: typed, shot, tabId, canPaste: editable(before) });
+    tell({ seek: 'focus', text: typed, shot, pre, tabId, canPaste: editable(before) });
     typed = '';
     shot = '';
+    pre = false;
   }
   function hide() {
     if (!frame) return;
@@ -36,10 +39,14 @@
     frame.style.display = 'none';
     frame.style.pointerEvents = '';
     if (before?.focus) before.focus({ preventScroll: true });
+    // a panel left closed for a while is let go, so a tab you searched in once doesn't hold it forever
+    clearTimeout(unload);
+    unload = setTimeout(() => { if (shown || !frame) return; frame.remove(); frame = null; ready = false; }, UNLOAD_MS);
   }
   function open(picture) {
     before = focused();
     shown = true;
+    clearTimeout(unload);
     shot = picture || '';
     if (frame) { frame.style.display = 'block'; if (ready) hand(); return; }
     frame = document.createElement('iframe');
@@ -99,7 +106,7 @@
     if (msg.forTab != null && msg.forTab !== myTab) return;
     if (msg.seek === 'query') reply({ open: shown });
     else if (msg.seek === 'open') { tabId = msg.tabId ?? null; if (!shown) open(msg.shot); }
-    else if (msg.seek === 'shot') { if (shown && ready) tell({ seek: 'shot', shot: msg.shot }); else if (shown) shot = msg.shot; }
+    else if (msg.seek === 'shot') { if (shown && ready) tell({ seek: 'shot', shot: msg.shot, pre: msg.pre }); else if (shown) { shot = msg.shot; pre = Boolean(msg.pre); } }
     else if (msg.seek === 'close') { if (shown) close(); }
     else if (msg.seek === 'toggle') { tabId = msg.forTab ?? msg.tabId ?? tabId; toggle(msg.shot || ''); }
   }
