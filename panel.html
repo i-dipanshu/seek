@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Seek</title>
+<link rel="stylesheet" href="panel.css">
+<script src="dom.js" defer></script>
+<script src="motion.js" defer></script>
+<script src="match.js" defer></script>
+<script src="sites.js" defer></script>
+<script src="tabs.js" defer></script>
+<script src="answers.js" defer></script>
+<script src="commands.js" defer></script>
+<script src="engine.js" defer></script>
+<script src="actions.js" defer></script>
+<script src="list.js" defer></script>
+<script src="detail.js" defer></script>
+<script src="menu.js" defer></script>
+<script src="hud.js" defer></script>
+<script src="panel.js" defer></script>
+<script src="keys.js" defer></script>
+</head>
+<body>
+<div class="spot" id="spot" hidden>
+  <div class="veil"></div>
+  <div class="panel" role="dialog" aria-label="Seek">
+    <div class="mat" aria-hidden="true"></div>
+    <label class="bar">
+      <svg class="mag" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.3 15.3 20 20"/></svg>
+      <span class="token" id="token" hidden></span>
+      <input id="q" type="text" placeholder="Search tabs, history and the web" autocomplete="off" autocapitalize="off" spellcheck="false"
+        role="combobox" aria-expanded="true" aria-controls="list" aria-label="Search">
+    </label>
+    <div class="body">
+      <div class="list" id="list" role="listbox" aria-label="Results"><div class="pill" hidden></div></div>
+      <div class="pane" id="detail"></div>
+    </div>
+    <footer class="foot" id="foot">
+      <div class="crumb" id="crumb"></div>
+      <div class="note" role="status"></div>
+      <div class="hints" id="hints"></div>
+    </footer>
+  </div>
+</div>
+</body>
+</html>

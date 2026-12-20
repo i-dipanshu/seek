@@ -1,0 +1,65 @@
+{
+  "manifest_version": 3,
+  "name": "Seek",
+  "version": "0.2.0",
+  "description": "A command bar on every page: search your tabs, bookmarks and history, search inside sites, get instant answers and tidy tabs.",
+  "background": {
+    "service_worker": "bg.js"
+  },
+  "permissions": [
+    "tabs",
+    "history",
+    "bookmarks",
+    "sessions",
+    "storage",
+    "unlimitedStorage",
+    "scripting",
+    "favicon",
+    "topSites"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "commands": {
+    "toggle-search": {
+      "suggested_key": {
+        "default": "Alt+Space",
+        "mac": "Alt+Space"
+      },
+      "description": "Open Seek on this page"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "overlay.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "panel.html",
+        "*.css",
+        "*.js",
+        "*.png"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "options_page": "options.html",
+  "icons": {
+    "16": "icon-16.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
+  "action": {
+    "default_title": "Seek"
+  }
+}

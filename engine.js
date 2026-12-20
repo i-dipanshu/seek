@@ -1,0 +1,227 @@
+// Seek's engine: settings (Google logins, your links), what you picked before, the browser data loaded at each open,
+// and the sections shown for what you typed. Matching is in match.js, browser calls in tabs.js.
+(() => {
+  const api = globalThis.chrome || globalThis.browser;
+  const { quality, frecency, norm, hostOf } = Match;
+  const params = new URLSearchParams(location.search);
+  // frame: over the page (overlay.js); popup: the toolbar popup, on pages no extension may cover; window: last resort
+  const mode = params.has('popup') ? 'popup' : params.has('window') ? 'window' : 'frame';
+  const root = document.documentElement;
+  root.classList.add(`in-${mode}`);
+  const media = matchMedia('(prefers-color-scheme: dark)');
+  const theme = () => { root.dataset.theme = media.matches ? 'dark' : 'light'; };
+  theme();
+  media.addEventListener('change', theme);
+
+  const GOOGLE_APPS = [
+    { n: 'Mail', u: 'https://mail.google.com/mail/u/?authuser=', host: 'mail.google.com', k: 'gmail email inbox' },
+    { n: 'Calendar', u: 'https://calendar.google.com/calendar/u/?authuser=', host: 'calendar.google.com', k: 'cal meetings events' },
+    { n: 'Drive', u: 'https://drive.google.com/drive/u/?authuser=', host: 'drive.google.com', k: 'docs files' },
+    { n: 'Meet', u: 'https://meet.google.com/?authuser=', host: 'meet.google.com', k: 'call video' },
+  ];
+  const LIMIT = { top: 3, tabs: 5, history: 5, suggest: 5, bookmarks: 3, closed: 3, commands: 4, recent: 6, zeroSuggest: 4, filter: 60 };
+  const ORDER = [['tabs', 'Open Tabs'], ['suggest', 'Suggestions'], ['history', 'History'], ['bookmarks', 'Bookmarks'],
+    ['closed', 'Recently Closed'], ['commands', 'Commands']];
+  const FLOOR = { tab: 0.4, command: 0.85 }; // weakest match still shown; others need .55
+  const FILTERS = [['tabs', 'Open Tabs', 'tabs', 'blue'], ['history', 'History', 'clock', 'indigo'], ['bookmarks', 'Bookmarks', 'star', 'orange'],
+    ['closed', 'Recently Closed', 'undo', 'green'], ['commands', 'Commands', 'command', 'gray']]
+    .map(([filter, n, glyph, color]) => ({ kind: 'filter', id: `f:${filter}`, n, filter, glyph, color, alias: [filter[0]] }));
+  const PICK_PREFIX = 24, PICK_KEEP = 6, QUERIES_KEEP = 20, TOP_PICKS = 2, HISTORY_PRELOAD = 1500;
+
+  // ---------- settings, and what you picked: per typed prefix, plus the searches you ran (↑ brings them back) ----------
+  let settings = { accounts: [], links: [] };
+  let mem = { picks: {}, usage: {}, queries: [] };
+  let src = null;
+  const save = (k) => api.storage.local.set({ [k]: mem[k] }).catch((e) => console.warn('seek: could not save', k, e.message));
+  const ready = Promise.all([
+    api.storage.sync.get(['accounts', 'links']).then((s) => { settings = { accounts: s.accounts || [], links: s.links || [] }; }),
+    api.storage.local.get(['picks', 'usage', 'queries']).then((s) => { mem = { picks: s.picks || {}, usage: s.usage || {}, queries: s.queries || [] }; }),
+  ]).catch((e) => console.warn('seek: settings unavailable:', e));
+  api.storage.onChanged.addListener((c, area) => {
+    if (area !== 'sync' || !(c.accounts || c.links)) return;
+    if (c.accounts) settings.accounts = c.accounts.newValue || [];
+    if (c.links) settings.links = c.links.newValue || [];
+    src = null;
+  });
+  const keyOf = (r) => (r.u ? norm(r.u) : r.id);
+  const learned = (q, key) => (mem.picks[q] || {})[key] || 0;
+  function learn(text, r) {
+    const q = text.trim().toLowerCase(), key = keyOf(r);
+    if (q && !r.raw) {
+      for (let i = 1; i <= Math.min(q.length, PICK_PREFIX); i++) {
+        const m = { ...mem.picks[q.slice(0, i)] };
+        m[key] = (m[key] || 0) + 1;
+        mem.picks[q.slice(0, i)] = Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, PICK_KEEP));
+      }
+      save('picks');
+    }
+    if (q) { mem.queries = [text.trim(), ...mem.queries.filter((x) => x !== text.trim())].slice(0, QUERIES_KEEP); save('queries'); }
+    mem.usage[key] = (mem.usage[key] || 0) + 1;
+    save('usage');
+  }
+
+  // ---------- browser data, read at each open; history older than the preload is asked per search ----------
+  let data = { here: null, tabs: [], closed: [], bookmarks: [], top: [], recent: [], extra: new Map(), windows: 1 };
+  // the tab Seek is open over, as the background named it; the toolbar popup and Seek's window use the active tab
+  let hostId = null;
+  const host = (id) => { hostId = Number.isInteger(id) ? id : null; };
+  async function load() {
+    const [here, tabs, closed, bookmarks, top, recent] = await Promise.all([Browser.here(hostId), Browser.tabs(), Browser.closed(),
+      Browser.bookmarks(), Browser.topSites(), Browser.history('', HISTORY_PRELOAD)]);
+    data = { here, tabs, closed, bookmarks, top, recent, extra: data.extra, windows: new Set(tabs.map((r) => r.tab.windowId)).size };
+    src = null;
+    return data;
+  }
+  async function moreHistory(text) {
+    const q = text.trim();
+    if (q.length < 2 || q.startsWith('/')) return false;
+    const known = new Set(data.recent.map((h) => norm(h.u)));
+    let added = false;
+    for (const h of await Browser.history(q)) {
+      const k = norm(h.u);
+      if (!known.has(k) && !data.extra.has(k)) { data.extra.set(k, h); added = true; }
+    }
+    if (added) src = null;
+    return added;
+  }
+
+  // a page deleted from history leaves the rows at once, not at the next open
+  function forget(u) {
+    const k = norm(u);
+    data.recent = data.recent.filter((h) => norm(h.u) !== k);
+    data.extra.delete(k);
+    src = null;
+  }
+
+  // every row, once per change of data: tabs carry the names of your links and logins, so either finds them
+  function sources() {
+    if (src) return src;
+    const hereId = data.here?.id;
+    const tabs = data.tabs.map((r) => ({ ...r, host: hostOf(r.u), current: r.tab.id === hereId, site: Sites.forHost(hostOf(r.u)) }));
+    const open = new Map(tabs.map((r) => [norm(r.u), r]));
+    // a build of Seek can bring its own logins and links (window.SeekExtra), ahead of the ones set in Settings
+    const extra = window.SeekExtra?.settings?.() || {};
+    const allAccounts = [...(extra.accounts || []), ...settings.accounts], allLinks = [...(extra.links || []), ...settings.links];
+    const accounts = [], used = new Set();
+    GOOGLE_APPS.forEach((a) => allAccounts.forEach((g) => {
+      const email = g.email.toLowerCase(), base = { n: `${a.n} · ${g.label}`, k: `${a.k} ${email} google`, host: a.host, acct: email };
+      const t = tabs.find((r) => !used.has(r.id) && r.host === a.host && (r.tab.title || '').toLowerCase().includes(email));
+      if (!t) {
+        const u = a.u + encodeURIComponent(g.email);
+        accounts.push({ ...base, kind: 'account', id: `a:${a.n}:${email}`, u, uses: mem.usage[norm(u)] || 0 });
+        return;
+      }
+      used.add(t.id);
+      const unread = /\((\d+)\)/.exec(t.tab.title || '');
+      Object.assign(t, base, { meta: unread ? `${unread[1]} unread` : '' });
+    }));
+    const links = [];
+    allLinks.forEach((l) => {
+      const k = norm(l.u), lh = hostOf(l.u);
+      // a tab takes a link's words when it is that page or under it, or the link is the site's home: on github.com,
+      // a repo link must not make every GitHub tab match its name
+      const root = /^[^/]+\/\/[^/]+$/.test(k);
+      tabs.filter((r) => r.host === lh && (root || norm(r.u).startsWith(k))).forEach((r) => { r.k = `${r.k || ''} ${l.n} ${l.k || ''}`; });
+      if (!open.has(k)) links.push({ kind: 'link', id: `l:${k}`, n: l.n, u: l.u, k: l.k, uses: mem.usage[k] || 0 });
+    });
+    const openHosts = new Set(tabs.map((r) => r.host)), linkHosts = new Set(links.map((l) => hostOf(l.u)));
+    const sites = Sites.rows().filter((s) => !openHosts.has(s.host) && (s.always || !linkHosts.has(s.host)))
+      .map((s) => ({ kind: 'site', id: `s:${s.host}`, n: s.n, u: s.home, k: s.k, host: s.host, site: s, uses: mem.usage[norm(s.home)] || 0 }));
+    const marked = new Map(data.bookmarks.map((b) => [norm(b.u), b]));
+    const seen = new Set(open.keys()), hist = [];
+    for (const h of [...data.recent, ...data.extra.values()]) {
+      const k = norm(h.u), b = marked.get(k);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      hist.push(b ? { ...h, starred: true, path: b.path, k: b.n } : h);
+    }
+    const marks = data.bookmarks.filter((b) => !seen.has(norm(b.u)));
+    const closed = data.closed.filter((c) => !open.has(norm(c.u)));
+    src = { tabs, accounts, links, sites, hist, marks, closed, commands: Commands.list(context()), open };
+    return src;
+  }
+  const context = () => ({ here: data.here, tabs: data.tabs.map((r) => r.tab), closed: data.closed, windows: data.windows, mode,
+    marked: new Set(data.bookmarks.map((b) => norm(b.u))) });
+
+  function scored(list, q) {
+    const out = [];
+    for (const r of list) {
+      const s = quality(r, q);
+      if (s < (FLOOR[r.kind] ?? 0.55)) continue;
+      r._q = s;
+      r._s = s + frecency(r) + Math.min(learned(q, keyOf(r)), 3) * 0.3 - (r.current ? 0.3 : 0);
+      out.push(r);
+    }
+    return out.sort((a, b) => b._s - a._s);
+  }
+
+  // ---------- sections ----------
+  const HOSTLIKE = /^(localhost|\d{1,3}(\.\d{1,3}){3}|([a-z0-9-]+\.)+[a-z]{2,})(:\d+)?([/?#]\S*)?$/i;
+  function asUrl(text) {
+    if (/\s/.test(text)) return null;
+    if (/^(https?|file):\/\/\S+$/i.test(text)) return text;
+    if (!HOSTLIKE.test(text)) return null;
+    return `${/^(localhost|\d)/i.test(text) ? 'http' : 'https'}://${text}`;
+  }
+  // first: a keyword ("g x"), something pasted, an instant answer, an address (or its open tab)
+  function lead(text, s) {
+    const keyed = Commands.keyword(text);
+    if (keyed.length) return { rows: keyed, only: true };
+    const rows = [...Commands.recognize(text), ...Answers.instant(text)];
+    const url = asUrl(text.trim());
+    if (url) {
+      const t = s.open.get(norm(url));
+      if (t) rows.unshift(t);
+      if (!rows.some((r) => r.kind === 'go')) rows.push({ kind: 'go', id: `go:${url}`, n: url.replace(/^https?:\/\/(www\.)?/, ''), u: url, raw: true });
+    }
+    return { rows };
+  }
+  const enc = encodeURIComponent;
+  const web = (t) => ({ id: 'web', title: 'Ask or Search', items: [
+    { kind: 'web', id: 'web:google', n: `Search Google for “${t}”`, u: `https://www.google.com/search?q=${enc(t)}`, engine: 'Google', raw: true },
+    { kind: 'web', id: 'web:claude', n: `Ask Claude “${t}”`, u: `https://claude.ai/new?q=${enc(t)}`, engine: 'Claude', raw: true },
+    { kind: 'web', id: 'web:chatgpt', n: `Ask ChatGPT “${t}”`, u: `https://chatgpt.com/?q=${enc(t)}`, engine: 'ChatGPT', raw: true },
+  ] });
+  // before typing: the tabs you were just on (↵ goes back to the last one), places you use, and this page
+  function zero(s) {
+    const recent = s.tabs.filter((r) => !r.current).sort((a, b) => b.last - a.last).slice(0, LIMIT.recent);
+    const taken = new Set(s.open.keys());
+    const suggest = [...[...s.links].sort((a, b) => b.uses - a.uses), ...data.top.map((t) => ({ ...t, kind: 'page' }))]
+      .filter((r) => !taken.has(norm(r.u)) && (taken.add(norm(r.u)), true)).slice(0, LIMIT.zeroSuggest);
+    const page = ['cmd:copy-link', 'cmd:copy-md', 'cmd:pin'].map((id) => s.commands.find((c) => c.id === id)).filter(Boolean);
+    return [{ id: 'recent', title: 'Recent Tabs', items: recent }, { id: 'suggest', title: 'Suggestions', items: suggest },
+      { id: 'page', title: 'This Page', items: page }].filter((x) => x.items.length);
+  }
+  function filtered(s, filter, q) {
+    const pool = { tabs: s.tabs, history: s.hist, bookmarks: s.marks, closed: s.closed, commands: s.commands }[filter] || [];
+    const items = q ? scored(pool, q) : [...pool].sort((a, b) => (b.last || 0) - (a.last || 0));
+    return [{ id: filter, title: FILTERS.find((f) => f.filter === filter).n, items: items.slice(0, LIMIT.filter) }];
+  }
+  function sections(text, filter) {
+    const q = text.trim().toLowerCase(), s = sources();
+    if (filter) return filtered(s, filter, q);
+    if (!q) return zero(s);
+    if (q.startsWith('/')) return [{ id: 'filters', title: 'Filters', items: FILTERS.filter((f) => q.length < 2 || quality(f, q.slice(1)) >= 0.85) }];
+    const head = lead(text, s);
+    if (head.only) return [{ id: 'top', title: 'Top Hit', items: head.rows }, web(text.trim())];
+    const groups = { tabs: scored(s.tabs, q), history: scored(s.hist, q), suggest: scored([...s.accounts, ...s.links, ...s.sites], q),
+      bookmarks: scored(s.marks, q), closed: scored(s.closed, q), commands: scored(s.commands, q) };
+    let top = head.rows;
+    if (!top.length) { // a habit (picked twice for this) or an exact alias becomes the top hit
+      const best = Object.values(groups).flat().filter((r) => learned(q, keyOf(r)) >= TOP_PICKS || r._q >= 1.2).sort((a, b) => b._s - a._s)[0];
+      if (best) top = [best];
+    }
+    const used = new Set(top.map((r) => r.id)), out = [];
+    if (top.length) out.push({ id: 'top', title: 'Top Hit', items: top.slice(0, LIMIT.top) });
+    ORDER.forEach(([id, title]) => {
+      const items = groups[id].filter((r) => !used.has(r.id)).slice(0, LIMIT[id]);
+      items.forEach((r) => used.add(r.id));
+      if (items.length) out.push({ id, title, items });
+    });
+    out.push(web(text.trim()));
+    return out;
+  }
+
+  window.Core = { mode, ready, host, load, moreHistory, forget, sections, learn, keyOf, context, filters: FILTERS,
+    get data() { return data; }, queries: () => mem.queries };
+})();

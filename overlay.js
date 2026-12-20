@@ -1,0 +1,109 @@
+// Runs in every page. The shortcut (bg.js) shows Seek over the page in a frame of the extension's panel.html, with a
+// picture of the page for its glass. The frame stays loaded but hidden after the first open, so later opens are
+// instant; keys typed while it first loads are kept and handed over. "Paste into page" types into the field that had
+// focus before Seek opened.
+(() => {
+  if (window.top !== window) return;
+  const api = globalThis.chrome || globalThis.browser;
+  // an older copy left behind by an extension update no longer reaches the extension: replace it
+  const prev = window.__seek;
+  if (prev && typeof prev.alive === 'function' && prev.alive()) return;
+  if (prev && typeof prev.dispose === 'function') prev.dispose();
+
+  const TEXT = /^(text|search|url|email|tel|password|number)$/i;
+  let frame = null, ready = false, shown = false, typed = '', before = null, shot = '', tabId = null, lastToggle = 0;
+  const TOGGLE_GAP_MS = 400; // a shortcut seen by both the page and the background toggles once
+  // on an extension page (a new-tab page that hosts Seek) messages reach every such page: answer only for this tab
+  let myTab = null;
+  api.tabs?.getCurrent?.().then((t) => { myTab = t?.id ?? null; }).catch(() => {});
+  const editable = (el) => Boolean(el) && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && TEXT.test(el.type || 'text')));
+  function focused() { // through shadow roots, to the field itself
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
+  }
+  const tell = (msg) => frame?.contentWindow?.postMessage(msg, '*');
+  function hand() {
+    frame.focus();
+    tell({ seek: 'focus', text: typed, shot, tabId, canPaste: editable(before) });
+    typed = '';
+    shot = '';
+  }
+  function hide() {
+    if (!frame) return;
+    shown = false;
+    frame.style.display = 'none';
+    frame.style.pointerEvents = '';
+    if (before?.focus) before.focus({ preventScroll: true });
+  }
+  function open(picture) {
+    before = focused();
+    shown = true;
+    shot = picture || '';
+    if (frame) { frame.style.display = 'block'; if (ready) hand(); return; }
+    frame = document.createElement('iframe');
+    frame.src = api.runtime.getURL('panel.html');
+    frame.dataset.seek = '';
+    frame.setAttribute('allow', 'clipboard-write');
+    // the same color-scheme on the frame and its page keeps it see-through in Chrome; hidden until the panel is ready
+    frame.style.cssText = 'all:initial;display:block;position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:2147483647;'
+      + 'background:transparent;color-scheme:light dark;opacity:0;';
+    document.documentElement.append(frame);
+  }
+  function paste(text) {
+    hide();
+    const el = before;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // insertText keeps the page's own undo and input events; plain fields get the text set directly otherwise
+    if (document.execCommand('insertText', false, text) || !('value' in el)) return;
+    el.setRangeText(text, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  const close = () => (ready ? tell({ seek: 'close-request' }) : hide());
+  function toggle(picture = '', text = '') {
+    if (Date.now() - lastToggle < TOGGLE_GAP_MS) return;
+    lastToggle = Date.now();
+    if (shown) return close();
+    typed = text; // handed over with the open, or when the frame first loads
+    open(picture);
+  }
+
+  function onKey(e) {
+    if (!shown || ready) return;
+    // still loading: keep what is typed for the search instead of letting the page have it
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') hide();
+    else if (e.key === 'Backspace') typed = typed.slice(0, -1);
+    else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) typed += e.key;
+  }
+  function onFrame(e) {
+    if (!frame || e.source !== frame.contentWindow || !e.data || typeof e.data.seek !== 'string') return;
+    const { seek } = e.data;
+    if (seek === 'ready') { ready = true; frame.style.opacity = '1'; if (shown) hand(); }
+    else if (seek === 'close') hide();
+    else if (seek === 'release') { frame.style.pointerEvents = 'none'; if (before?.focus) before.focus({ preventScroll: true }); }
+    else if (seek === 'paste' && typeof e.data.text === 'string') paste(e.data.text);
+  }
+  function onRuntime(msg, _sender, reply) {
+    if (!msg || typeof msg.seek !== 'string') return;
+    if (msg.forTab != null && msg.forTab !== myTab) return;
+    if (msg.seek === 'query') reply({ open: shown });
+    else if (msg.seek === 'open') { tabId = msg.tabId ?? null; if (!shown) open(msg.shot); }
+    else if (msg.seek === 'close') { if (shown) close(); }
+    else if (msg.seek === 'toggle') { tabId = msg.forTab ?? tabId; toggle(msg.shot || ''); }
+  }
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('message', onFrame);
+  api.runtime.onMessage.addListener(onRuntime);
+  window.__seek = {
+    toggle, shown: () => shown,
+    alive: () => { try { return Boolean(api.runtime?.id); } catch { return false; } },
+    dispose: () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('message', onFrame);
+      frame?.remove();
+    },
+  };
+})();

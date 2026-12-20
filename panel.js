@@ -1,0 +1,276 @@
+// Seek's panel: what you type, what is selected, what runs, and opening and closing over the page. Rows come from
+// engine.js, drawing from list.js and detail.js, actions from actions.js, keys from keys.js; overlay.js is the page.
+(() => {
+  const { el, glyph } = Dom;
+  const $ = (s) => document.querySelector(s);
+  const ui = { spot: $('#spot'), veil: $('.veil'), panel: $('.panel'), input: $('#q'), list: $('#list'), pane: $('#detail'),
+    token: $('#token'), foot: $('#foot'), hints: $('#hints'), crumb: $('#crumb'), body: $('.body') };
+  const S = { items: [], sections: [], sel: 0, picked: new Set(), token: null, open: false, page: {}, undo: null, recall: -1, seq: 0, ghost: null };
+  const inFrame = Core.mode === 'frame';
+  const FRESH_WAIT_MS = 120; // wait this long for fresh tabs before drawing what was loaded last time
+  const post = (msg) => window.parent.postMessage(msg, '*');
+  // an empty new tab: the browser's own, or a new-tab page an extension (Seek's host, like a homepage) puts there
+  const blank = (u) => !u || /^(chrome|edge):\/\/(newtab|new-tab-page)|^about:(blank|newtab)|^favorites:/.test(u)
+    || (window.SeekExtra?.newTab?.(u) ?? false);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const fail = (e) => { console.warn('seek:', e); Hud.note(ui.foot, `Could not do that: ${e?.message || e}`); };
+  const actions = (r) => Actions.forRow(r, ops, S.page);
+  const primaryOf = (r) => { const a = actions(r)[0]; return a ? a.short || a.n : ''; };
+
+  // ---------- drawing ----------
+  function sections(text) {
+    if (S.token?.type !== 'site') return Core.sections(text, S.token?.filter);
+    const t = text.trim(), s = S.token;
+    const row = t ? { kind: 'go', id: 'scope:q', n: `Search ${s.label} for “${t}”`, u: s.url(t), iconUrl: s.home, raw: true, cta: 'Search' }
+      : { kind: 'go', id: 'scope:home', n: `Open ${s.label}`, u: s.home, raw: true };
+    return [{ id: 'scope', title: s.label, items: [row] }];
+  }
+  function update(keep = false) {
+    const text = ui.input.value, my = ++S.seq, was = keep ? S.items[S.sel]?.id : null;
+    S.sections = sections(text);
+    S.items = List.render(ui.list, S.sections, S.token?.type === 'site' ? '' : text, primaryOf);
+    const ids = new Set(S.items.map((r) => r.id));
+    S.picked.forEach((id) => { if (!ids.has(id)) S.picked.delete(id); });
+    List.mark(ui.list, S.picked);
+    if (!keep) ui.list.scrollTop = 0;
+    const at = was ? S.items.findIndex((r) => r.id === was) : -1;
+    select(at >= 0 ? at : 0, { instant: !keep });
+    ui.input.placeholder = S.token ? `Search ${S.token.label}` : 'Search tabs, history and the web';
+    if (!keep && !S.token && text.trim().length >= 2) {
+      Core.moreHistory(text).then((added) => { if (added && my === S.seq) update(true); }).catch(fail);
+    }
+  }
+  let raf = 0;
+  function select(i, opts = {}) {
+    S.sel = Math.max(0, Math.min(i, S.items.length - 1));
+    const r = S.items[S.sel];
+    List.select(ui.list, r ? S.sel : -1, opts);
+    ui.input.setAttribute('aria-activedescendant', r ? `r${S.sel}` : '');
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => Detail.show(ui.pane, r, { here: Core.data.here, canPaste: S.page.canPaste }));
+    footer(r);
+  }
+  const hint = (n, key, run) => el('button', { className: 'hint', tabIndex: -1, onclick: run }, el('span', {}, n), el('kbd', {}, key));
+  function footer(r) {
+    const acts = actions(r);
+    let extra = acts.slice(1).filter((a) => a.key === '⌘↵' || a.key === '⇥').slice(0, 2).map((a) => hint(a.n, a.key, a.run));
+    if (S.picked.size) extra = [hint(`Close ${S.picked.size} Tabs`, '⌘⌫', closePicked)];
+    ui.hints.replaceChildren(...extra, acts.length ? el('span', { className: 'sep' }) : null, acts.length ? hint('Actions', '⌘K', menu) : null);
+    ui.crumb.replaceChildren(glyph(S.token?.glyph || 'search', 'gl cg'), el('span', {}, S.token ? S.token.label : 'Seek'));
+  }
+
+  // ---------- what rows do ----------
+  async function refresh() { await Core.load(); update(true); }
+  const ops = {
+    async open(r, where = 'new') {
+      Core.learn(ui.input.value, r);
+      const w = where === 'new' && blank(Core.data.here?.url) ? 'here' : where;
+      try { await Browser.open(r.u, w); } catch (e) { return fail(e); }
+      if (w === 'background') Hud.note(ui.foot, 'Opened in the background'); else close();
+    },
+    async switchTo(r) {
+      Core.learn(ui.input.value, r);
+      if (r.current) return close();
+      await zoomInto(r);
+      try { await Browser.go(r.tab); } catch (e) { return fail(e); }
+      close({ instant: true });
+    },
+    async reopen(r) {
+      Core.learn(ui.input.value, r);
+      try { await Browser.reopen(r.sessionId); close(); } catch (e) { fail(e); }
+    },
+    async copy(text, label = 'Copied') {
+      try { await navigator.clipboard.writeText(text); } catch (e) { return fail(e); }
+      close({ hud: label });
+    },
+    paste(text) {
+      if (!inFrame) return ops.copy(text);
+      post({ seek: 'paste', text });
+      close({ instant: true, silent: true });
+    },
+    async closeTabs(tabs) {
+      try { S.undo = await Browser.close(tabs); } catch (e) { return fail(e); }
+      S.picked.clear();
+      Hud.note(ui.foot, `Closed ${tabs.length} tab${tabs.length === 1 ? '' : 's'}`, true);
+      await refresh();
+    },
+    async forget(r) {
+      try { S.undo = await Browser.forget(r.u); } catch (e) { return fail(e); }
+      Core.forget(r.u);
+      Hud.note(ui.foot, 'Deleted from history', true);
+      update(true);
+    },
+    async unmark(r) {
+      try { S.undo = await Browser.unbookmark(r); } catch (e) { return fail(e); }
+      Hud.note(ui.foot, 'Bookmark removed', true);
+      await refresh();
+    },
+    async pin(t) { try { await Browser.pin(t); Hud.note(ui.foot, t.pinned ? 'Unpinned' : 'Pinned'); await refresh(); } catch (e) { fail(e); } },
+    async mute(t) { try { await Browser.mute(t); Hud.note(ui.foot, t.mutedInfo?.muted ? 'Unmuted' : 'Muted'); await refresh(); } catch (e) { fail(e); } },
+    async detach(tabs) { try { await Browser.detach(tabs); close({ instant: true }); } catch (e) { fail(e); } },
+    look() { Hud.look(ui.body, ui.pane.querySelector('.card:not(.leaving) .shot img')); },
+    scope(r) { const s = Sites.searchFor(r); if (s) enterScope(s); },
+    filter(r) { setToken({ type: 'filter', filter: r.filter, label: r.n, glyph: r.glyph }); },
+    async run(r) {
+      Core.learn(ui.input.value, r);
+      if (r.copy != null) return ops.copy(r.copy, r.affects ? `Copied ${r.affects.length} links` : 'Copied');
+      try {
+        const res = (await r.run()) || {};
+        if (res.undo) S.undo = res.undo;
+        if (!res.stay) return close(res.note ? { hud: res.note } : {});
+        Hud.note(ui.foot, res.note || 'Done', Boolean(res.undo));
+        await refresh();
+      } catch (e) { fail(e); }
+    },
+  };
+  // switching to a tab in this window: its screenshot grows to fill the page, then becomes the tab
+  async function zoomInto(r) {
+    const img = ui.pane.querySelector('.card:not(.leaving) .shot img');
+    if (!inFrame || !img?.complete || Motion.reduced || r.tab.windowId !== Core.data.here?.windowId) return;
+    const f = img.getBoundingClientRect(), from = { left: `${f.left}px`, top: `${f.top}px`, width: `${f.width}px`, height: `${f.height}px` };
+    const ghost = el('img', { className: 'zoom', src: img.src, alt: '' });
+    Object.assign(ghost.style, from);
+    document.body.append(ghost);
+    S.ghost = ghost;
+    Motion.animate(ui.panel, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.97)' }], { duration: 150, easing: 'ease-out' });
+    Motion.animate(ui.veil, [{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-out' });
+    const t = Motion.spring('snappy');
+    Motion.animate(ghost, [{ ...from, borderRadius: '10px' }, { left: '0px', top: '0px', width: `${innerWidth}px`, height: `${innerHeight}px`, borderRadius: '0px' }], t);
+    await sleep(t.duration * 0.72);
+  }
+  // the browser brings a restored tab to the front: come back to the page Seek is open over
+  async function undo() {
+    const fn = S.undo;
+    if (!fn) return;
+    S.undo = null;
+    try {
+      await fn();
+      if (inFrame && Core.data.here) await Browser.go(Core.data.here);
+      Hud.note(ui.foot, 'Restored');
+      await refresh();
+    } catch (e) { fail(e); }
+  }
+  function closePicked() {
+    const tabs = S.items.filter((r) => S.picked.has(r.id) && r.kind === 'tab').map((r) => r.tab);
+    if (tabs.length) ops.closeTabs(tabs);
+  }
+  function menu() {
+    const r = S.items[S.sel];
+    if (!r || Menu.shown) return Menu.close();
+    Menu.open(ui.panel, actions(r), r.tab?.title || r.n, () => focus());
+  }
+
+  // ---------- the token before the text: a site to search inside (Tab) or a filter (/tabs) ----------
+  function setToken(t) {
+    S.token = t ? { ...t, saved: ui.input.value } : null;
+    ui.token.hidden = !t;
+    if (t) {
+      ui.token.replaceChildren(t.iconUrl ? List.icon({ u: t.iconUrl }) : glyph(t.glyph || 'search', 'gl'), el('span', {}, t.label));
+      Motion.animate(ui.token, [{ opacity: 0, transform: 'scale(.8) translateX(-6px)' }, { opacity: 1, transform: 'none' }], 'bouncy');
+    }
+    ui.input.value = '';
+    update();
+  }
+  function enterScope(s) {
+    const icon = ui.list.querySelector('.row.on .ic');
+    setToken({ type: 'site', label: s.label, url: s.url, home: s.u, iconUrl: s.u });
+    const to = ui.token.querySelector('.ic')?.getBoundingClientRect();
+    if (icon && to && !Motion.reduced) Motion.fly(icon, to, { timing: 'snappy' }).then((g) => g.remove());
+  }
+  function dropToken() {
+    const saved = S.token?.saved || '';
+    S.token = null;
+    ui.token.hidden = true;
+    ui.input.value = saved;
+    update();
+  }
+  // Esc steps back one level: Quick Look, a multiple selection, the token, the text; then Seek closes
+  function back() {
+    if (Hud.looking) return Hud.unlook();
+    if (S.picked.size) { S.picked.clear(); List.mark(ui.list, S.picked); return footer(S.items[S.sel]); }
+    if (S.token) return dropToken();
+    if (ui.input.value) { ui.input.value = ''; return update(); }
+    close();
+  }
+  // ⇧↑ ⇧↓ over open tabs selects several; going back over a selected row lets it go
+  function extend(d) {
+    const cur = S.items[S.sel], next = S.items[S.sel + d];
+    if (!next) return;
+    if (cur?.kind === 'tab' && next.kind === 'tab') {
+      if (S.picked.has(next.id) && S.picked.has(cur.id)) S.picked.delete(cur.id);
+      else { S.picked.add(cur.id); S.picked.add(next.id); }
+    }
+    select(S.sel + d);
+    List.mark(ui.list, S.picked);
+    footer(S.items[S.sel]);
+  }
+  function recall() {
+    const list = Core.queries();
+    if (!list.length) return;
+    S.recall = (S.recall + 1) % list.length;
+    ui.input.value = list[S.recall];
+    update();
+    ui.input.select();
+  }
+
+  // ---------- opening and closing ----------
+  function focus() { window.focus(); ui.input.focus({ preventScroll: true }); }
+  // opened in the popup because the browser kept Seek out of a normal website: say how to let it in
+  async function blockedHint() {
+    const { blocked } = await (globalThis.chrome || globalThis.browser).storage.local.get('blocked').catch(() => ({}));
+    if (!blocked || Date.now() - blocked.t > 5000 || !/^https?:/.test(blocked.url)) return;
+    let site = '';
+    try { site = new URL(blocked.url).hostname; } catch { /* shown without the name */ }
+    Hud.note(ui.foot, `Seek can't open over ${site || 'this page'} yet: reload the page${blocked.why ? ` (${blocked.why})` : ''}`);
+  }
+  async function opened({ text = '', shot = '', canPaste = false, tabId = null } = {}) {
+    S.page = { canPaste: Boolean(canPaste) };
+    Core.host(tabId);
+    if (!inFrame) blockedHint();
+    const glass = typeof shot === 'string' && shot.startsWith('data:image/');
+    ui.panel.classList.toggle('glass', glass);
+    ui.spot.style.setProperty('--shot', glass ? `url("${shot}")` : 'none');
+    if (!S.open) {
+      S.open = true;
+      Detail.reset();
+      ui.spot.hidden = false;
+      if (inFrame) {
+        Motion.animate(ui.veil, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+        Motion.animate(ui.panel, [{ opacity: 0, transform: 'translateY(-8px) scale(.96)' }, { opacity: 1, transform: 'none' }], 'bouncy');
+      }
+      const fresh = Core.load().catch(fail);
+      if (await Promise.race([fresh.then(() => true), sleep(FRESH_WAIT_MS)])) update();
+      else { update(); fresh.then(() => { if (S.open) update(true); }); }
+    }
+    focus();
+    if (text) { ui.input.value += text; update(); }
+  }
+  async function close({ hud = '', instant = false, silent = false } = {}) {
+    if (!S.open) return;
+    S.open = false;
+    Menu.close(false);
+    if (inFrame && !instant && !Motion.reduced) {
+      Motion.animate(ui.veil, [{ opacity: 1 }, { opacity: 0 }], 'out');
+      await Motion.animate(ui.panel, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98)' }], 'out');
+    }
+    ui.spot.hidden = true;
+    if (hud) { if (inFrame) post({ seek: 'release' }); await Hud.hud(hud); }
+    reset();
+    if (silent) return;
+    if (inFrame) post({ seek: 'close' }); else window.close();
+  }
+  function reset() {
+    if (Hud.looking) Hud.unlook();
+    S.ghost?.remove();
+    S.ghost = null;
+    S.token = null;
+    ui.token.hidden = true;
+    S.picked.clear();
+    S.recall = -1;
+    S.undo = null;
+    ui.input.value = '';
+    ui.foot.classList.remove('noting');
+  }
+
+  window.Panel = { ui, S, ops, update, select, back, extend, recall, undo, menu, closePicked, dropToken, opened, close, focus, actions, inFrame };
+})();
