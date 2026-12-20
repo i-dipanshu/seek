@@ -1,6 +1,6 @@
 // Small DOM helpers, time words, favicons and Seek's glyphs: SF Symbols-style strokes on a 24-point grid.
 (() => {
-  const api = globalThis.chrome || globalThis.browser;
+  const api = globalThis.browser || globalThis.chrome;
   function el(tag, props = {}, ...kids) {
     const node = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {

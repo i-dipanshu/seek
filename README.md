@@ -1,13 +1,16 @@
 # Seek
 
-A Mac-style command bar for your browser. Press **⌥Space** on any page and search your open tabs, history,
-bookmarks and the web, get instant answers, and act on tabs, all from the keyboard.
+A Mac-style command bar for your browser, and a calm new tab. Press **⌥Space** on any page and search your open
+tabs, history, bookmarks and the web, get instant answers, and act on tabs, all from the keyboard.
 
 - **One list, in the right order:** open tabs, your links, history, then Google, Claude or ChatGPT.
 - **Search inside sites:** type `yt`, press **⇥**, type, **↵**. Works for GitHub, YouTube, Gmail, Amazon and more.
 - **Instant answers:** maths, time zones, epoch times, byte sizes, JWT and base64 decoding, JSON, cron schedules.
 - **Actions on everything:** **⌘K** on any row; close tabs with **⌘⌫** and bring them back with **⌘Z**.
 - **Tab previews:** a screenshot of each tab you've visited, beside the list. Everything stays on your device.
+- **New tab:** the time, the date and a dock: your sites (as many as you like) and your last 7 tabs as previews.
+  Drag icons to arrange them, drag one off to remove it, drag a recent tab onto the dock to keep it, or press **⌘D**
+  in Seek to add any page. Type anywhere on the new tab to search. You can turn the new tab off in Seek's options.
 
 ## Install from GitHub
 
@@ -18,9 +21,14 @@ bookmarks and the web, get instant answers, and act on tabs, all from the keyboa
 
 **Orion**: Settings → Extensions → Install from Disk, and pick the unzipped folder.
 
-**Firefox**: coming soon, as a signed add-on.
+**Firefox** (128 or later): until a signed version is published, open `about:debugging#/runtime/this-firefox`, click
+**Load Temporary Add-on** and pick `manifest.json` in the unzipped folder. Firefox removes it when it restarts.
+To get Firefox's own new tab back, choose it under Settings → Home → New tabs.
 
-Add your Google accounts and links in Seek's options (`chrome://extensions` → Seek → Details → Extension options).
+Add your Google accounts and links in Seek's options (Chrome: `chrome://extensions` → Seek → Details → Extension
+options; Firefox: Add-ons → Seek → Preferences).
+
+In Chrome the address bar keeps the keyboard on a new tab, so click the page (or press **⌥Space**) before typing.
 
 ## Privacy
 

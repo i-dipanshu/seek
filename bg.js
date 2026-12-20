@@ -1,13 +1,11 @@
 // Seek's background. The shortcut takes a picture of the page (for the panel's glass) and shows Seek over it; on pages
 // no extension may cover it opens the toolbar popup instead. It also keeps a screenshot of each tab for the preview:
 // only the visible tab can be captured, so one is taken when you switch to a tab and when it finishes loading.
-const api = globalThis.chrome || globalThis.browser;
+const api = globalThis.browser || globalThis.chrome;
 const KEEP = 40;            // tabs whose screenshots are kept
 const SHOT_WIDTH = 1600;    // preview width in px: the detail pane and Quick Look stay sharp on a Retina screen
 const SETTLE_MS = 450;      // let the page paint before capturing
 const SHOT_GAP_MS = 520;    // Chrome allows two captures a second
-const REUSE_MS = 1500;      // a preview this fresh can stand in for the glass picture
-const GLASS_QUALITY = 85;
 const WINDOW = { width: 780, height: 476 }; // Seek's own window, where neither the page nor the popup can be used
 let lastCapture = 0, queue = Promise.resolve();
 const shotAt = new Map(), pending = new Set();
@@ -47,51 +45,37 @@ async function openPopup(tab) {
   }
 }
 
-// a picture of the page for the glass, taken ahead of any waiting preview; if a capture was just taken (the browser's
-// limit) a preview of this tab that fresh stands in, else the panel is solid this time
+// the glass behind the panel is the tab's stored preview: taking a fresh picture first made Seek slow to appear
+// (and one taken after would show the panel itself). It is sent just after the panel opens.
 async function glass(tab) {
-  if (Date.now() - lastCapture < SHOT_GAP_MS) {
-    if (Date.now() - (shotAt.get(tab.id) || 0) > REUSE_MS) return '';
-    return (await api.storage.local.get(`shot:${tab.id}`))[`shot:${tab.id}`] || '';
-  }
-  lastCapture = Date.now();
-  try {
-    const raw = await api.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: GLASS_QUALITY });
-    keep(tab, raw);
-    return raw;
-  } catch (e) {
-    console.warn('seek: no glass picture:', e.message);
-    return '';
-  }
+  return (await api.storage.local.get(`shot:${tab.id}`))[`shot:${tab.id}`] || '';
 }
-// put overlay.js into a page opened before the extension (re)loaded; Orion may offer only the older tabs.executeScript
-async function inject(tabId, file) {
-  try { await api.scripting.executeScript({ target: { tabId }, files: [file] }); }
-  catch (e) {
-    if (!api.tabs.executeScript) throw e;
-    console.warn('seek: scripting failed, trying tabs.executeScript:', e.message);
-    await api.tabs.executeScript(tabId, { file: `/${file}` });
-  }
-}
+// Seek's own new tab hosts the panel itself (home.html loads overlay.js); browsers may report it as their new-tab address
+const NEW_TAB = /^(chrome:\/\/newtab\/?|about:newtab|about:home)$/;
+const homepage = (url) => Boolean(url) && (url.startsWith(api.runtime.getURL('home.html')) || NEW_TAB.test(url));
 async function toggleSearch() {
   const [tab] = await api.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab) return;
+  if (homepage(tab.url)) {
+    try { return await api.runtime.sendMessage({ seek: 'toggle', forTab: tab.id }); }
+    catch { return openPopup(tab); } // Seek's new tab is off: the browser's own is showing
+  }
   if (closedToUs(tab.url)) return openPopup(tab);
-  let state = null;
-  try { state = await api.tabs.sendMessage(tab.id, { seek: 'query' }); } catch { /* no overlay.js in this page yet */ }
-  if (!state) {
-    try { await inject(tab.id, 'overlay.js'); }
+  // one message: the page opens or closes Seek itself (no round trip to ask first); a page opened before the extension
+  // loaded has no overlay.js yet and gets it now
+  const msg = { seek: 'toggle', tabId: tab.id };
+  try { await api.tabs.sendMessage(tab.id, msg); }
+  catch {
+    try { await inject(tab.id, 'overlay.js'); await api.tabs.sendMessage(tab.id, msg); }
     catch (e) {
       // usually the browser has not let the extension into this site: the panel says so
       console.warn('seek: cannot show over', tab.url, e.message);
       await api.storage.local.set({ blocked: { url: tab.url, t: Date.now(), why: e.message } });
       return openPopup(tab);
     }
-    state = { open: false };
   }
-  if (state.open) return api.tabs.sendMessage(tab.id, { seek: 'close' }).catch(() => {});
   const shot = await glass(tab);
-  return api.tabs.sendMessage(tab.id, { seek: 'open', shot, tabId: tab.id }).catch((e) => console.warn('seek: could not open over', tab.url, e.message));
+  if (shot) api.tabs.sendMessage(tab.id, { seek: 'shot', shot }).catch(() => {});
 }
 api.commands.onCommand.addListener((name) => { if (name === 'toggle-search') toggleSearch(); });
 api.action.onClicked.addListener(() => toggleSearch());
@@ -131,7 +115,7 @@ async function shoot(tabId) {
     await sleep(SETTLE_MS);
     const tab = await api.tabs.get(tabId).catch(() => null);
     if (!tab?.active || closedToUs(tab.url)) return;
-    const raw = await capture(tab.windowId, { format: 'png' }); // lossless here, compressed once when shrunk
+    const raw = await capture(tab.windowId, { format: 'jpeg', quality: 95 }); // a PNG of a Retina screen is slow to encode
     if ((await api.tabs.get(tabId).catch(() => null))?.active) await keep(tab, raw);
   } catch (e) {
     console.warn('seek: no preview for tab', tabId, e.message);
@@ -139,10 +123,23 @@ async function shoot(tabId) {
     pending.delete(tabId);
   }
 }
-api.tabs.onActivated.addListener(({ tabId }) => shoot(tabId));
-api.tabs.onUpdated.addListener((tabId, change, tab) => { if (change.status === 'complete' && tab.active) shoot(tabId); });
+// ---------- the new tab's recent tabs: the last pages you looked at, newest first ----------
+const RECENT_KEEP = 12;
+const recentList = async () => (await api.storage.local.get('recent')).recent || [];
+async function remember(tabId) {
+  const tab = await api.tabs.get(tabId).catch(() => null);
+  if (!tab || closedToUs(tab.url) || homepage(tab.url)) return;
+  const entry = { id: tab.id, windowId: tab.windowId, url: tab.url, title: tab.title || tab.url, fav: tab.favIconUrl || '', t: Date.now() };
+  await api.storage.local.set({ recent: [entry, ...(await recentList()).filter((r) => r.id !== tab.id)].slice(0, RECENT_KEEP) });
+}
+
+api.tabs.onActivated.addListener(({ tabId }) => { shoot(tabId); remember(tabId); });
+api.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.status === 'complete' && tab.active) { shoot(tabId); remember(tabId); }
+});
 api.tabs.onRemoved.addListener(async (tabId) => {
   shotAt.delete(tabId);
+  await api.storage.local.set({ recent: (await recentList()).filter((r) => r.id !== tabId) });
   const { order = [] } = await api.storage.local.get('order');
   await api.storage.local.set({ order: order.filter((id) => id !== tabId) });
   await api.storage.local.remove(`shot:${tabId}`);

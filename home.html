@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>New Tab</title>
+<link rel="stylesheet" href="home.css">
+<script src="home-off.js"></script>
+<script src="dom.js" defer></script>
+<script src="pins.js" defer></script>
+<script src="homefx.js" defer></script>
+<script src="dock.js" defer></script>
+<script src="home.js" defer></script>
+<script src="overlay.js" defer></script>
+</head>
+<body>
+<!-- paper in light mode, warm black in dark; an orb springs after the pointer (homefx.js) -->
+<div class="bg" aria-hidden="true"><i class="paper"></i><i class="ember"></i><i class="orb" id="orb"></i><i class="vig"></i></div>
+<main class="stage">
+  <header class="hero">
+    <time class="time" id="time"></time>
+    <p class="date" id="date"></p>
+  </header>
+</main>
+<nav class="dock" id="dock" aria-label="Dock"></nav>
+</body>
+</html>

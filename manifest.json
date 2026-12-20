@@ -1,10 +1,28 @@
 {
   "manifest_version": 3,
   "name": "Seek",
-  "version": "0.2.0",
-  "description": "A command bar on every page: search your tabs, bookmarks and history, search inside sites, get instant answers and tidy tabs.",
+  "version": "0.3.0",
+  "description": "A command bar on every page and a calm new tab: search your tabs, bookmarks and history, search inside sites, get instant answers, and keep your sites in a dock.",
+  "icons": {
+    "16": "icon-16.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
+  "action": {
+    "default_title": "Seek"
+  },
   "background": {
-    "service_worker": "bg.js"
+    "service_worker": "bg.js",
+    "scripts": [
+      "bg.js"
+    ]
+  },
+  "chrome_url_overrides": {
+    "newtab": "home.html"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   },
   "permissions": [
     "tabs",
@@ -53,13 +71,15 @@
       ]
     }
   ],
-  "options_page": "options.html",
-  "icons": {
-    "16": "icon-16.png",
-    "48": "icon-48.png",
-    "128": "icon-128.png"
-  },
-  "action": {
-    "default_title": "Seek"
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "seek@i-dipanshu",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
   }
 }

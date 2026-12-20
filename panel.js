@@ -13,6 +13,7 @@
   const blank = (u) => !u || /^(chrome|edge):\/\/(newtab|new-tab-page)|^about:(blank|newtab)|^favorites:/.test(u)
     || (window.SeekExtra?.newTab?.(u) ?? false);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sameOriginParent = () => { try { return window.top !== window && window.top.location.origin === location.origin; } catch { return false; } };
   const fail = (e) => { console.warn('seek:', e); Hud.note(ui.foot, `Could not do that: ${e?.message || e}`); };
   const actions = (r) => Actions.forRow(r, ops, S.page);
   const primaryOf = (r) => { const a = actions(r)[0]; return a ? a.short || a.n : ''; };
@@ -62,11 +63,24 @@
   // ---------- what rows do ----------
   async function refresh() { await Core.load(); update(true); }
   const ops = {
-    async open(r, where = 'new') {
+    // opening never waits on the browser: some (Orion) answer only once the new page has loaded, which left Seek up
+    // for seconds. Seek closes at once and the tab is made meanwhile.
+    open(r, where = 'new') {
       Core.learn(ui.input.value, r);
-      const w = where === 'new' && blank(Core.data.here?.url) ? 'here' : where;
-      try { await Browser.open(r.u, w); } catch (e) { return fail(e); }
-      if (w === 'background') Hud.note(ui.foot, 'Opened in the background'); else close();
+      const cur = Core.data.here;
+      const w = where === 'new' && blank(cur?.url) ? 'here' : where;
+      if (w === 'background') {
+        Browser.open(r.u, w, cur).then(() => Hud.note(ui.foot, 'Opened in the background'), fail);
+        return;
+      }
+      // over a new-tab page of this extension, the page itself navigates: no round trip through the browser at all
+      if (w === 'here' && inFrame && sameOriginParent()) {
+        close({ instant: true, silent: true });
+        window.top.location.href = r.u;
+        return;
+      }
+      Browser.open(r.u, w, cur).catch(fail);
+      close({ instant: true });
     },
     async switchTo(r) {
       Core.learn(ui.input.value, r);
@@ -78,6 +92,10 @@
     async reopen(r) {
       Core.learn(ui.input.value, r);
       try { await Browser.reopen(r.sessionId); close(); } catch (e) { fail(e); }
+    },
+    async dock(r) {
+      const added = await window.SeekExtra.pin({ u: r.u, n: r.n, fav: r.tab?.favIconUrl || '' });
+      Hud.note(ui.foot, added ? `Added ${r.n} to the Dock` : 'Already in the Dock');
     },
     async copy(text, label = 'Copied') {
       try { await navigator.clipboard.writeText(text); } catch (e) { return fail(e); }
@@ -217,30 +235,38 @@
   function focus() { window.focus(); ui.input.focus({ preventScroll: true }); }
   // opened in the popup because the browser kept Seek out of a normal website: say how to let it in
   async function blockedHint() {
-    const { blocked } = await (globalThis.chrome || globalThis.browser).storage.local.get('blocked').catch(() => ({}));
+    const { blocked } = await (globalThis.browser || globalThis.chrome).storage.local.get('blocked').catch(() => ({}));
     if (!blocked || Date.now() - blocked.t > 5000 || !/^https?:/.test(blocked.url)) return;
     let site = '';
     try { site = new URL(blocked.url).hostname; } catch { /* shown without the name */ }
     Hud.note(ui.foot, `Seek can't open over ${site || 'this page'} yet: reload the page${blocked.why ? ` (${blocked.why})` : ''}`);
   }
+  // the blurred page behind the panel; it can arrive a moment after the panel opens, and fades in
+  function setGlass(shot) {
+    const ok = typeof shot === 'string' && shot.startsWith('data:image/');
+    ui.panel.classList.toggle('glass', ok);
+    ui.spot.style.setProperty('--shot', ok ? `url("${shot}")` : 'none');
+  }
   async function opened({ text = '', shot = '', canPaste = false, tabId = null } = {}) {
     S.page = { canPaste: Boolean(canPaste) };
     Core.host(tabId);
     if (!inFrame) blockedHint();
-    const glass = typeof shot === 'string' && shot.startsWith('data:image/');
-    ui.panel.classList.toggle('glass', glass);
-    ui.spot.style.setProperty('--shot', glass ? `url("${shot}")` : 'none');
+    setGlass(shot);
     if (!S.open) {
       S.open = true;
       Detail.reset();
       ui.spot.hidden = false;
       if (inFrame) {
-        Motion.animate(ui.veil, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-        Motion.animate(ui.panel, [{ opacity: 0, transform: 'translateY(-8px) scale(.96)' }, { opacity: 1, transform: 'none' }], 'bouncy');
+        // Spotlight-quick: visible on the first frame, settled in about a sixth of a second
+        Motion.animate(ui.veil, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
+        Motion.animate(ui.panel, [{ opacity: 0.4, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)' });
       }
+      // draw at once from what was loaded last time; only the very first open waits briefly for data
       const fresh = Core.load().catch(fail);
-      if (await Promise.race([fresh.then(() => true), sleep(FRESH_WAIT_MS)])) update();
-      else { update(); fresh.then(() => { if (S.open) update(true); }); }
+      if (Core.data.tabs.length || !(await Promise.race([fresh.then(() => true), sleep(FRESH_WAIT_MS)]))) {
+        update();
+        fresh.then(() => { if (S.open) update(true); });
+      } else update();
     }
     focus();
     if (text) { ui.input.value += text; update(); }
@@ -272,5 +298,5 @@
     ui.foot.classList.remove('noting');
   }
 
-  window.Panel = { ui, S, ops, update, select, back, extend, recall, undo, menu, closePicked, dropToken, opened, close, focus, actions, inFrame };
+  window.Panel = { ui, S, ops, update, select, back, extend, recall, undo, menu, closePicked, dropToken, opened, setGlass, close, focus, actions, inFrame };
 })();

@@ -12,12 +12,19 @@
   button { margin-top: 16px; padding: 8px 18px; border-radius: 8px; font: inherit; }
   #note { margin-left: 12px; color: GrayText; }
   code { font-size: 12.5px; }
+  label { display: block; margin: 8px 0; }
+  [hidden] { display: none !important; }
 </style>
 <script src="options.js" defer></script>
 </head>
 <body>
 <h1>Seek</h1>
-<p>Open it on any page with ⌥Space. To change the key, open <code>chrome://extensions/shortcuts</code>.</p>
+<p>Open it on any page with ⌥Space. To change the key, open <code>chrome://extensions/shortcuts</code> in Chrome, or Add-ons → ⚙ → Manage Extension Shortcuts in Firefox.</p>
+
+<h2>New tab</h2>
+<p>A clock, the date and a dock of your sites. Right-click or drag icons to arrange them; ⌘D in Seek adds the page you're on.</p>
+<label id="newtab-row"><input type="checkbox" id="newtab"> Use Seek's new tab</label>
+<p id="newtab-firefox" hidden>To use Firefox's own new tab instead, choose it under Firefox Settings → Home → New tabs.</p>
 
 <h2>Google accounts</h2>
 <p>One per line: <code>name = email</code>. Typing <code>mail</code> then lists one row per account, and <code>mail work</code> jumps to one. Calendar, Drive and Meet get the same rows.</p>

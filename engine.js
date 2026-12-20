@@ -1,7 +1,7 @@
 // Seek's engine: settings (Google logins, your links), what you picked before, the browser data loaded at each open,
 // and the sections shown for what you typed. Matching is in match.js, browser calls in tabs.js.
 (() => {
-  const api = globalThis.chrome || globalThis.browser;
+  const api = globalThis.browser || globalThis.chrome;
   const { quality, frecency, norm, hostOf } = Match;
   const params = new URLSearchParams(location.search);
   // frame: over the page (overlay.js); popup: the toolbar popup, on pages no extension may cover; window: last resort

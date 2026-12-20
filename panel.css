@@ -50,7 +50,8 @@ button { font: inherit; }
 }
 .panel::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--rim); pointer-events: none; z-index: 30; }
 .mat { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--solid); }
-.panel.glass .mat { background: none; }
+.panel .mat::before, .panel .mat::after { opacity: 0; transition: opacity .22s ease-out; }
+.panel.glass .mat::before, .panel.glass .mat::after { opacity: 1; }
 .panel.glass .mat::before {
   content: ''; position: absolute; left: calc((100vw - var(--w)) / -2); top: calc(var(--top) * -1); width: 100vw; height: 100vh;
   background: var(--shot) 0 0 / 100% 100% no-repeat; filter: blur(32px) saturate(1.8); transform: translateZ(0);

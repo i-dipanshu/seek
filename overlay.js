@@ -4,7 +4,7 @@
 // focus before Seek opened.
 (() => {
   if (window.top !== window) return;
-  const api = globalThis.chrome || globalThis.browser;
+  const api = globalThis.browser || globalThis.chrome;
   // an older copy left behind by an extension update no longer reaches the extension: replace it
   const prev = window.__seek;
   if (prev && typeof prev.alive === 'function' && prev.alive()) return;
@@ -12,7 +12,8 @@
 
   const TEXT = /^(text|search|url|email|tel|password|number)$/i;
   let frame = null, ready = false, shown = false, typed = '', before = null, shot = '', tabId = null, lastToggle = 0;
-  const TOGGLE_GAP_MS = 400; // a shortcut seen by both the page and the background toggles once
+  const TOGGLE_GAP_MS = 400;
+  const SHORTCUT_T = false; // builds where ⌘T opens Seek (Orion's Home) set this to true // a shortcut seen by both the page and the background toggles once
   // on an extension page (a new-tab page that hosts Seek) messages reach every such page: answer only for this tab
   let myTab = null;
   api.tabs?.getCurrent?.().then((t) => { myTab = t?.id ?? null; }).catch(() => {});
@@ -69,7 +70,14 @@
     open(picture);
   }
 
+  // the shortcut caught right here in the page opens Seek without a trip through the browser's background; when the
+  // browser's own command fires as well, the second toggle within TOGGLE_GAP_MS is ignored
+  const isShortcut = (e) => (e.code === 'Space' && e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey)
+    || (e.code === 'KeyT' && e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && SHORTCUT_T);
   function onKey(e) {
+    if (!shown && isShortcut(e)) { e.preventDefault(); e.stopPropagation(); toggle(); return; }
+    // Esc closes Seek even when the page, not the panel, has the keyboard (focus can stay here after typing on a new tab)
+    if (shown && ready && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
     if (!shown || ready) return;
     // still loading: keep what is typed for the search instead of letting the page have it
     e.preventDefault();
@@ -91,8 +99,9 @@
     if (msg.forTab != null && msg.forTab !== myTab) return;
     if (msg.seek === 'query') reply({ open: shown });
     else if (msg.seek === 'open') { tabId = msg.tabId ?? null; if (!shown) open(msg.shot); }
+    else if (msg.seek === 'shot') { if (shown && ready) tell({ seek: 'shot', shot: msg.shot }); else if (shown) shot = msg.shot; }
     else if (msg.seek === 'close') { if (shown) close(); }
-    else if (msg.seek === 'toggle') { tabId = msg.forTab ?? tabId; toggle(msg.shot || ''); }
+    else if (msg.seek === 'toggle') { tabId = msg.forTab ?? msg.tabId ?? tabId; toggle(msg.shot || ''); }
   }
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('message', onFrame);

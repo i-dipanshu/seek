@@ -1,5 +1,5 @@
 // Seek settings: Google accounts and your own links, kept in the browser's synced storage.
-const api = globalThis.chrome || globalThis.browser;
+const api = globalThis.browser || globalThis.chrome;
 const $ = (s) => document.querySelector(s);
 
 const parseAccounts = (text) => text.split('\n').map((l) => l.split('=').map((x) => x.trim()))
@@ -10,6 +10,21 @@ function parseLinks(text) {
     return { n, u: url, k };
   });
 }
+// the new tab switch: kept in synced storage, and mirrored in localStorage so the new tab can check it before drawing
+const FIREFOX = /Firefox\//.test(navigator.userAgent);
+async function newTab() {
+  $('#newtab-row').hidden = FIREFOX; // Firefox picks the new tab in its own settings
+  $('#newtab-firefox').hidden = !FIREFOX;
+  const { newtab = true } = await api.storage.sync.get('newtab');
+  $('#newtab').checked = newtab;
+  localStorage.setItem('seek:newtab', newtab ? 'on' : 'off');
+}
+$('#newtab').addEventListener('change', async (e) => {
+  const on = e.target.checked;
+  localStorage.setItem('seek:newtab', on ? 'on' : 'off');
+  try { await api.storage.sync.set({ newtab: on }); $('#note').textContent = on ? 'New tab on.' : 'New tab off: Chrome shows its own.'; }
+  catch (err) { console.warn('seek: could not save the new tab setting:', err); $('#note').textContent = `Could not save: ${err.message}`; }
+});
 async function load() {
   const { accounts = [], links = [] } = await api.storage.sync.get(['accounts', 'links']);
   $('#accounts').value = accounts.map((a) => `${a.label} = ${a.email}`).join('\n');
@@ -27,3 +42,4 @@ $('#save').addEventListener('click', async () => {
   }
 });
 load();
+newTab();

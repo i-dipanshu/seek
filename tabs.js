@@ -1,7 +1,7 @@
 // What the browser knows, for Seek: open tabs (with when each was last used), history (with visit counts),
 // bookmarks (with their folder), recently closed tabs and top sites; and the tab operations Seek runs, with undo.
 (() => {
-  const api = globalThis.chrome || globalThis.browser;
+  const api = globalThis.browser || globalThis.chrome;
   const HISTORY_DAYS = 90, HISTORY_MAX = 120, CLOSED_MAX = 25;
   const has = (k) => Boolean(api && api[k]);
 
@@ -63,8 +63,9 @@
     await api.windows.update(tab.windowId, { focused: true }).catch(() => {});
   }
   // where: 'new' (focused new tab), 'background' (new tab, stay here), 'here' (replace the page Seek is over)
-  async function open(url, where = 'new') {
-    const cur = await here();
+  // cur: the tab Seek is over, when the caller already knows it (asking the browser again costs time)
+  async function open(url, where = 'new', cur = null) {
+    cur ||= await here();
     if (where === 'here' && cur) return api.tabs.update(cur.id, { url });
     return api.tabs.create({ url, active: where !== 'background', ...(cur ? { windowId: cur.windowId, index: cur.index + 1 } : {}) });
   }

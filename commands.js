@@ -2,7 +2,7 @@
 // things (GitHub pull request links, AWS ARNs). A command lists the tabs it will touch, shown before you run it.
 // run() resolves to { note, undo, stay }: a line for the footer, a way back (⌘Z), and whether Seek stays open.
 (() => {
-  const api = globalThis.chrome || globalThis.browser;
+  const api = globalThis.browser || globalThis.chrome;
   const enc = encodeURIComponent;
   const STALE_DAYS = 2;
   const CHROME = /Chrome\//.test(navigator.userAgent);

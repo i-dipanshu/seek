@@ -12,12 +12,14 @@
     const s = Sites.searchFor(r);
     return s ? [a('scope', `Search ${s.label}`, '⇥', 'search', () => ops.scope(r))] : [];
   }
+  // a build with a dock (window.SeekExtra.pin, like a new-tab page) can pin any page to it
+  const dock = (r, ops) => (window.SeekExtra?.pin && /^https?:/.test(r.u || '') ? [a('dock', 'Add to Dock', '⌘D', 'pin', () => ops.dock(r))] : []);
   function forRow(r, ops, page) {
     if (!r) return [];
     if (r.kind === 'tab') {
       const t = r.tab;
       return [a('switch', r.current ? 'Stay on This Tab' : 'Switch to Tab', '↵', 'arrow', () => ops.switchTo(r), { short: r.current ? 'This Tab' : 'Switch to Tab' }),
-        ...search(r, ops), ...copies(r, ops),
+        ...search(r, ops), ...copies(r, ops), ...dock(r, ops),
         a('look', 'Quick Look', '⌘Y', 'eye', () => ops.look(r)),
         a('pin', t.pinned ? 'Unpin Tab' : 'Pin Tab', '⌘.', 'pin', () => ops.pin(t)),
         t.audible || t.mutedInfo?.muted ? a('mute', t.mutedInfo?.muted ? 'Unmute Tab' : 'Mute Tab', '', 'muted', () => ops.mute(t)) : null,
@@ -46,7 +48,7 @@
     if (PAGES.includes(r.kind)) {
       const list = [a('open', r.cta ? `${r.cta} in New Tab` : 'Open in New Tab', '↵', r.cta ? 'search' : 'arrow', () => ops.open(r), { short: r.cta || 'Open' }),
         a('bg', 'Open in Background', '⌘↵', 'arrow', () => ops.open(r, 'background')),
-        a('here', 'Open in This Tab', '⌥↵', 'arrow', () => ops.open(r, 'here')), ...search(r, ops), ...copies(r, ops)];
+        a('here', 'Open in This Tab', '⌥↵', 'arrow', () => ops.open(r, 'here')), ...search(r, ops), ...copies(r, ops), ...dock(r, ops)];
       if (r.kind === 'history') list.push(a('forget', 'Delete from History', '⌘⌫', 'trash', () => ops.forget(r), { danger: true }));
       if (r.kind === 'bookmark') list.push(a('unmark', 'Remove Bookmark', '⌘⌫', 'trash', () => ops.unmark(r), { danger: true }));
       return list;
