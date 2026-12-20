@@ -1,0 +1,9 @@
+{
+  "addons": {
+    "seek@i-dipanshu": {
+      "updates": [
+        { "version": "0.3.0", "update_link": "https://raw.githubusercontent.com/i-dipanshu/seek/main/firefox/seek-0.3.0.xpi" }
+      ]
+    }
+  }
+}

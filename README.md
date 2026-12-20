@@ -21,8 +21,9 @@ tabs, history, bookmarks and the web, get instant answers, and act on tabs, all 
 
 **Orion**: Settings → Extensions → Install from Disk, and pick the unzipped folder.
 
-**Firefox** (128 or later): until a signed version is published, open `about:debugging#/runtime/this-firefox`, click
-**Load Temporary Add-on** and pick `manifest.json` in the unzipped folder. Firefox removes it when it restarts.
+**Firefox** (128 or later): download [seek-0.3.0.xpi](https://raw.githubusercontent.com/i-dipanshu/seek/main/firefox/seek-0.3.0.xpi)
+and drag it onto a Firefox window (or Add-ons → ⚙ → Install Add-on From File), then click **Add**. It is signed by
+Mozilla and updates itself.
 To get Firefox's own new tab back, choose it under Settings → Home → New tabs.
 
 Add your Google accounts and links in Seek's options (Chrome: `chrome://extensions` → Seek → Details → Extension
