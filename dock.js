@@ -226,8 +226,9 @@
         },
         onclick: (e) => { e.preventDefault(); go(t); },
         oncontextmenu: (e) => { e.preventDefault(); const node = e.currentTarget; menu(e, [['Keep in Dock', () => pin({ u: t.url, n: t.title, fav: t.fav }), true], ['Close Tab', () => closeTab(t, node), true]]); } },
-      el('span', { className: 'shot' }, t.shot ? el('img', { src: t.shot, alt: '', draggable: false }) : el('i', {}, Pins.site(t.url))),
-      t.fav ? el('img', { className: 'badge', src: t.fav, alt: '', draggable: false, onerror: (e) => e.target.remove() }) : '',
+      el('span', { className: t.shot ? 'shot' : 'shot none' }, t.shot ? el('img', { src: t.shot, alt: '', draggable: false })
+        : t.fav ? el('img', { className: 'big', src: t.fav, alt: '', draggable: false, onerror: (e) => e.target.replaceWith(el('i', {}, Pins.site(t.url))) }) : el('i', {}, Pins.site(t.url))),
+      t.shot && t.fav ? el('img', { className: 'badge', src: t.fav, alt: '', draggable: false, onerror: (e) => e.target.remove() }) : '',
       el('span', { className: 'tip' }, t.title.length > TITLE_MAX ? `${t.title.slice(0, TITLE_MAX - 1)}…` : t.title))));
   }
 

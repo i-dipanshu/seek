@@ -53,6 +53,18 @@ async function glass(tab) {
 // Seek's own new tab hosts the panel itself (home.html loads overlay.js); browsers may report it as their new-tab address
 const NEW_TAB = /^(chrome:\/\/newtab\/?|about:newtab|about:home)$/;
 const homepage = (url) => Boolean(url) && (url.startsWith(api.runtime.getURL('home.html')) || NEW_TAB.test(url));
+// deliver a message to the page's overlay.js, adding it first if the page has none (opened before Seek loaded). A page
+// still loading may not take the script or answer at once, so it gets a few short retries. Returns why it failed, or ''.
+const REACH_TRIES = 4, REACH_GAP_MS = 150;
+async function reach(tab, msg) {
+  let why = '';
+  for (let i = 0; i < REACH_TRIES; i++) {
+    try { await api.tabs.sendMessage(tab.id, msg); return ''; } catch (e) { why = e.message; }
+    if (i === 0) await inject(tab.id, 'overlay.js').catch((e) => { why = e.message; });
+    else await sleep(REACH_GAP_MS);
+  }
+  return why;
+}
 async function toggleSearch() {
   const [tab] = await api.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab) return;
@@ -64,15 +76,12 @@ async function toggleSearch() {
   // one message: the page opens or closes Seek itself (no round trip to ask first); a page opened before the extension
   // loaded has no overlay.js yet and gets it now
   const msg = { seek: 'toggle', tabId: tab.id };
-  try { await api.tabs.sendMessage(tab.id, msg); }
-  catch {
-    try { await inject(tab.id, 'overlay.js'); await api.tabs.sendMessage(tab.id, msg); }
-    catch (e) {
-      // usually the browser has not let the extension into this site: the panel says so
-      console.warn('seek: cannot show over', tab.url, e.message);
-      await api.storage.local.set({ blocked: { url: tab.url, t: Date.now(), why: e.message } });
-      return openPopup(tab);
-    }
+  const why = await reach(tab, msg);
+  if (why) {
+    // usually the browser has not let the extension into this site: the panel says so
+    console.warn('seek: cannot show over', tab.url, why);
+    await api.storage.local.set({ blocked: { url: tab.url, t: Date.now(), why } });
+    return openPopup(tab);
   }
   const shot = await glass(tab);
   if (shot) api.tabs.sendMessage(tab.id, { seek: 'shot', shot }).catch(() => {});

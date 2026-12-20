@@ -132,6 +132,9 @@ img { display: block; -webkit-user-drag: none; }
 .app.win { width: calc(78px * var(--s, 1)); height: calc(50px * var(--s, 1)); }
 .win .shot { position: absolute; inset: 0; overflow: hidden; border-radius: calc(7px * var(--s, 1)); background: var(--fill-2); box-shadow: inset 0 0 0 .5px var(--icon-ring); }
 .win .shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.win .shot.none { display: grid; place-items: center; background: color-mix(in srgb, var(--fill-2), var(--label) 4%); }
+.win .shot .big { width: calc(24px * var(--s, 1)); height: calc(24px * var(--s, 1)); object-fit: contain; border-radius: 5px; }
+.win .shot i { overflow: hidden; max-width: 90%; text-overflow: ellipsis; white-space: nowrap; }
 .win .shot i { display: grid; place-items: center; height: 100%; color: var(--label2); font: 600 11px var(--round); font-style: normal; }
 .win .badge { position: absolute; right: -4px; bottom: -4px; width: calc(20px * var(--s, 1)); height: calc(20px * var(--s, 1)); padding: 2px; border-radius: 6px; background: var(--tip); box-shadow: var(--shadow); }
 .win:active .shot { filter: brightness(.82); }
