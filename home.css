@@ -108,6 +108,7 @@ img { display: block; -webkit-user-drag: none; }
 .app .icon, .app .shot { transform: scale(var(--m, 1)); transform-origin: 50% 100%; }
 .icon.pinned { background: #fff; }
 .icon.pinned img { width: 64%; height: 64%; object-fit: contain; }
+.icon.pinned.full img { width: 100%; height: 100%; object-fit: cover; }
 .icon.pinned b { color: #1d1d1f; font: 600 calc(22px * var(--s, 1)) var(--round); }
 .app.lifted { opacity: .35; }
 .app.target { box-shadow: -6px 0 0 -2px var(--blue); border-radius: 12px; } /* where a dropped icon goes: before this one */

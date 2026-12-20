@@ -88,14 +88,48 @@
   }
 
   // ---------- drawing ----------
-  // a pin's picture: a bundled icon, else the page's favicon on a white tile, else its first letter
+  // a pin's picture: the sharpest icon the site offers, filling the tile (its home page's apple-touch-icon or sized icon
+  // links, else /apple-touch-icon.png); else the browser's favicon, often only 16 or 32 px, small on a white tile; else
+  // the name's first letter. The icon found is kept on the pin, so a site is looked up once.
+  const SHARP_PX = 96, FETCH_MS = 4000;
+  async function bestIcon(origin) {
+    try {
+      const html = await (await fetch(origin + '/', { signal: AbortSignal.timeout(FETCH_MS), credentials: 'omit' })).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const size = (l) => Math.max(0, ...(l.getAttribute('sizes') || '').split(/\s+/).map((x) => parseInt(x, 10) || 0));
+      const links = [...doc.querySelectorAll('link[rel~="apple-touch-icon"], link[rel~="icon"][sizes]')]
+        .map((l) => ({ href: new URL(l.getAttribute('href'), origin + '/').href, px: size(l) || (/apple/.test(l.rel) ? 180 : 0) }))
+        .filter((l) => l.px >= SHARP_PX && /^https?:/.test(l.href)).sort((x, y) => x.px - y.px);
+      return links[0]?.href || origin + '/apple-touch-icon.png';
+    } catch { return origin + '/apple-touch-icon.png'; }
+  }
+  function remember(p, src) {
+    const i = list.findIndex((x) => x.u === p.u);
+    if (i < 0 || list[i].fav === src) return;
+    list[i] = { ...list[i], fav: src };
+    Pins.save(list);
+  }
   function face(p) {
     const box = el('span', { className: 'icon pinned' });
-    let src = '';
-    try { src = Dom.favicon(p.u, 64); } catch { /* letter only */ }
     const letter = () => box.replaceChildren(el('b', {}, (p.n || '?').trim().charAt(0).toUpperCase()));
-    if (!src) letter();
-    else box.append(el('img', { src, alt: '', draggable: false, onerror: letter }));
+    const small = () => {
+      let src = '';
+      try { src = Dom.favicon(p.u, 64); } catch { /* letter only */ }
+      box.classList.remove('full');
+      if (!src) return letter();
+      box.replaceChildren(el('img', { src, alt: '', draggable: false, onerror: letter }));
+    };
+    let origin = '';
+    try { origin = new URL(p.u).origin; } catch { letter(); return box; }
+    // a saved icon may be a tab's small favicon: when it isn't sharp, look a better one up once
+    const show = (src, then = small) => {
+      const big = el('img', { src, alt: '', draggable: false, onerror: () => then(),
+        onload: () => { if (big.naturalWidth < SHARP_PX) then(); else { box.classList.add('full'); remember(p, src); } } });
+      box.replaceChildren(big);
+    };
+    const lookUp = () => { small(); bestIcon(origin).then((src) => show(src)); };
+    if (p.fav && p.fav.startsWith(origin)) show(p.fav, lookUp);
+    else lookUp();
     return box;
   }
   function renderPins() {

@@ -32,7 +32,8 @@ In Chrome the address bar keeps the keyboard on a new tab, so click the page (or
 
 ## Privacy
 
-Seek reads your tabs, history and bookmarks only to search them, on your device. It sends nothing anywhere;
+Seek reads your tabs, history and bookmarks only to search them, on your device. It sends nothing anywhere, except that
+the dock loads each pinned site's icon from that site;
 links you open go straight to their sites.
 
 ## License
