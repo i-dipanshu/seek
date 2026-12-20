@@ -84,6 +84,7 @@ img { display: block; -webkit-user-drag: none; }
 .ready .dock { transform: translate(-50%, 0); }
 .app { position: relative; flex: none; width: calc(50px * var(--s, 1)); height: calc(50px * var(--s, 1)); }
 .app { filter: drop-shadow(0 2px 3px rgb(0 0 0 / .18)); }
+.app .icon { position: absolute; inset: 0; }
 .app.bounce .icon { animation: hop .8s var(--out); }
 @keyframes hop { 0%, 100% { transform: none; } 22% { transform: translateY(-40%); } 48% { transform: none; } 68% { transform: translateY(-16%); } 86% { transform: none; } }
 .app:active .icon { filter: brightness(.82); }
@@ -156,3 +157,4 @@ img { display: block; -webkit-user-drag: none; }
 }
 /* new tab turned off: nothing shows while Chrome's own new tab loads (home-off.js) */
 html.off body { display: none; }
+.app:hover .tip { opacity: 1; transform: translate(-50%, 0); }
