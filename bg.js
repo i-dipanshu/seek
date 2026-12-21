@@ -185,7 +185,7 @@ api.tabs.onRemoved.addListener(async (tabId) => {
 
 // ---------- calls the panel can't make itself (Firefox: a panel framed in a website has no tabs or history; bridge.js) ----------
 const RPC = {
-  tabs: ['query', 'get', 'update', 'create', 'remove', 'reload', 'duplicate', 'move'],
+  tabs: ['query', 'get', 'update', 'create', 'remove', 'reload', 'duplicate', 'move', 'sendMessage'],
   windows: ['getLastFocused', 'update', 'create'],
   history: ['search', 'deleteUrl', 'addUrl'],
   bookmarks: ['getTree', 'get', 'remove', 'create', 'search'],

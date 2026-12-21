@@ -18,7 +18,7 @@
   }
   const safe = (t) => { try { return decodeURIComponent(t.replace(/\+/g, ' ')); } catch { return t; } };
   function address(u) {
-    try { const x = new URL(u); return `${x.host.replace(/^www\./, '')}${x.pathname === '/' ? '' : decodeURI(x.pathname)}${safe(x.search)}`; }
+    try { const x = new URL(u); return `${x.host.replace(/^www\./, '')}${x.pathname === '/' ? '' : decodeURI(x.pathname)}${safe(x.search)}${safe(x.hash)}`; }
     catch { return u || ''; }
   }
   const hero = (r) => el('div', { className: 'hero' }, List.icon(r));
@@ -44,7 +44,7 @@
     const state = [t.pinned && 'Pinned', t.audible && (t.mutedInfo?.muted ? 'Muted' : 'Playing sound'), t.discarded && 'Asleep'].filter(Boolean).join(' · ');
     return el('div', { className: 'card' }, shot, ...name(t.title || r.n, address(r.u)),
       facts([['Viewed', r.current ? 'Now' : when(t.lastAccessed)], ['Window', t.windowId === ctx.here?.windowId ? 'This window' : 'Another window'],
-        ['Unread', r.meta], ['State', state]]));
+        ['Unread', r.kind === 'tab' ? r.meta : ''], ['Matches', r.count ? `${r.count} line${r.count === 1 ? '' : 's'} hold your words` : ''], ['State', state]]));
   }
   function pageCard(r) {
     const s = Sites.searchFor(r);
@@ -74,7 +74,7 @@
       ...name(r.engine === 'Google' ? 'Search Google for' : `Ask ${r.engine}`, ''), el('div', { className: 'quote' }, q));
   }
   function build(r, ctx, my) {
-    if (r.kind === 'tab') return tabCard(r, ctx, my);
+    if (r.kind === 'tab' || r.kind === 'found') return tabCard(r, ctx, my);
     if (r.kind === 'answer') return answerCard(r, ctx);
     if (r.kind === 'command') return commandCard(r);
     if (r.kind === 'web') return webCard(r);

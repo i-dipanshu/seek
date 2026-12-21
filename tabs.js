@@ -108,6 +108,18 @@
     return true;
   }
 
+  // ---------- the text of open pages: each page's Seek (overlay.js) answers with the lines that hold every word ----------
+  const FIND_WAIT_MS = 350, FIND_TABS = 80; // a page slower than this is left out; at most this many pages are asked
+  const sleep = (t) => new Promise((r) => setTimeout(r, t, null));
+  async function find(q) {
+    if (!has('tabs')) return [];
+    const list = (await api.tabs.query({})).filter((t) => /^https?:/.test(t.url || '') && !t.discarded).slice(0, FIND_TABS);
+    const ask = (t) => Promise.race([api.tabs.sendMessage(t.id, { seek: 'find', q }).catch(() => null), sleep(FIND_WAIT_MS)]);
+    const res = await Promise.all(list.map(async (t) => { const r = await ask(t); return r?.count ? { tabId: t.id, ...r } : null; }));
+    return res.filter(Boolean);
+  }
+  const reveal = (tabId, q) => api.tabs.sendMessage(tabId, { seek: 'reveal', q }).catch((e) => console.warn('seek: could not show the match:', e.message));
+
   window.Browser = { here, tabs, history, bookmarks, closed, topSites, shot, full, go, open, close, reopen, pin, mute, reload, duplicate,
-    detach, mergeWindows, forget, unbookmark, bookmark };
+    detach, mergeWindows, forget, unbookmark, bookmark, find, reveal };
 })();

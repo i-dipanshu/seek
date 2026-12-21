@@ -40,7 +40,12 @@
       const full = h.gh || GHIndex.place(h.u, h.n)?.full || '';
       return { label: full ? full.split('/')[1] : 'GitHub', url: (q) => `https://github.com/search?q=${enc(q)}`, u: full ? `https://github.com/${full}` : 'https://github.com/', gh: { repo: full } };
     }
-    if (h.acct && ACCOUNT_SEARCH[h.host]) return { label: h.n, url: (q) => ACCOUNT_SEARCH[h.host](q, h), u: h.u };
+    const app = Chats.appOf(hostOf(h.u));
+    if (app) return { label: app === 'claude' ? 'Claude' : 'ChatGPT', url: (q) => (app === 'claude' ? `https://claude.ai/new?q=${enc(q)}` : `https://chatgpt.com/?q=${enc(q)}`), u: app === 'claude' ? 'https://claude.ai/' : 'https://chatgpt.com/', chat: { app } };
+    if (h.acct && ACCOUNT_SEARCH[h.host]) {
+      return { label: h.n, url: (q) => ACCOUNT_SEARCH[h.host](q, h), u: h.u, gw: { app: h.host === 'mail.google.com' ? 'mail' : 'drive', acct: h.acct.toLowerCase() } };
+    }
+    if (hostOf(h.u) === 'docs.google.com') return { label: 'Google Drive', url: (q) => `https://drive.google.com/drive/search?q=${enc(q)}`, u: 'https://drive.google.com/', gw: { app: 'drive', acct: '' } };
     const site = h.site || SITES.find((s) => s.host === hostOf(h.u));
     return site ? { label: site.n, url: site.search, u: site.home } : null;
   }

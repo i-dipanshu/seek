@@ -9,6 +9,8 @@
   const inFrame = Core.mode === 'frame';
   const FRESH_WAIT_MS = 120;   // wait this long for fresh tabs before drawing what was loaded last time
   const SETTLE_MS = 200;       // the open animation is over by then
+  const INSIDE_PAUSE_MS = 220; // a pause this long searches the text of your open pages
+  const REVEAL_AFTER_MS = 120; // the page gets its focus back before the match is selected
   const HISTORY_PAUSE_MS = 90; // a pause in typing this long asks the history for older pages
   const post = (msg) => window.parent.postMessage(msg, '*');
   // an empty new tab: the browser's own, or a new-tab page an extension (Seek's host, like a homepage) puts there
@@ -25,12 +27,16 @@
     if (S.token?.type !== 'site') return Core.sections(text, S.token?.filter);
     const t = text.trim(), s = S.token;
     if (s.gh) return [{ id: 'scope', title: s.gh.repo || 'GitHub', items: GitHub.rows(t, Core.github(), s.gh.repo) }];
+    if (s.chat) return [{ id: 'scope', title: s.label, items: Chats.rows(t, Core.chats(), s.chat.app) }];
+    if (s.gw) return [{ id: 'scope', title: s.label, items: Google.rows(t, Core.google(), s.gw) }];
     const row = t ? { kind: 'go', id: 'scope:q', n: `Search ${s.label} for “${t}”`, u: s.url(t), iconUrl: s.home, raw: true, cta: 'Search' }
       : { kind: 'go', id: 'scope:home', n: `Open ${s.label}`, u: s.home, raw: true };
     return [{ id: 'scope', title: s.label, items: [row] }];
   }
   function update(keep = false) {
-    const text = ui.input.value, my = ++S.seq, was = keep ? S.items[S.sel]?.id : null;
+    // a late update keeps the selected row, unless it was the web fallback and real results have arrived above it
+    const prev = keep ? S.items[S.sel] : null;
+    const text = ui.input.value, my = ++S.seq, was = prev && prev.kind !== 'web' ? prev.id : null;
     S.sections = sections(text);
     S.items = List.render(ui.list, S.sections, S.token?.type === 'site' ? '' : text, primaryOf);
     if (S.items[0]?.kind === 'answer') Tour.mark('answer');
@@ -45,6 +51,10 @@
     clearTimeout(S.historyTimer);
     if (!keep && !S.token && text.trim().length >= 2) {
       S.historyTimer = setTimeout(() => Core.moreHistory(text).then((added) => { if (added && my === S.seq) update(true); }).catch(fail), HISTORY_PAUSE_MS);
+    }
+    clearTimeout(S.insideTimer);
+    if (!keep && !S.token && text.trim().length >= 3) {
+      S.insideTimer = setTimeout(() => Core.inside(text).then((added) => { if (added && ui.input.value === text) update(true); }).catch(fail), INSIDE_PAUSE_MS);
     }
   }
   let raf = 0;
@@ -94,6 +104,14 @@
       if (r.current) return close();
       await zoomInto(r);
       try { await Browser.go(r.tab); } catch (e) { return fail(e); }
+      close({ instant: true });
+    },
+    // a line found inside a tab: go there, then select the words on the page
+    async showIn(r) {
+      Core.learn(ui.input.value, r);
+      if (r.current) { close({ instant: true }); setTimeout(() => Browser.reveal(r.tab.id, r.q), REVEAL_AFTER_MS); return; }
+      try { await Browser.go(r.tab); } catch (e) { return fail(e); }
+      Browser.reveal(r.tab.id, r.q); // before closing: a toolbar popup stops running once it closes
       close({ instant: true });
     },
     async reopen(r) {
@@ -206,7 +224,7 @@
   function enterScope(s) {
     Tour.mark('scope');
     const icon = ui.list.querySelector('.row.on .ic');
-    setToken({ type: 'site', label: s.label, url: s.url, home: s.u, iconUrl: s.u, gh: s.gh });
+    setToken({ type: 'site', label: s.label, url: s.url, home: s.u, iconUrl: s.u, gh: s.gh, chat: s.chat, gw: s.gw });
     const to = ui.token.querySelector('.ic')?.getBoundingClientRect();
     if (icon && to && !Motion.reduced) Motion.fly(icon, to, { timing: 'snappy' }).then((g) => g?.remove());
   }

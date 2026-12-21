@@ -3,6 +3,7 @@
 (() => {
   const { el, glyph, favicon, ago } = Dom;
   const HEAD = 28; // section heading height, as in panel.css
+  const MAX_META = 32; // letters of a page title shown beside a line found in it
   const ENGINES = { Google: 'https://www.google.com/', Claude: 'https://claude.ai/', ChatGPT: 'https://chatgpt.com/' };
 
   function icon(r) {
@@ -21,6 +22,7 @@
         el('span', {}, r.meta || (r.current ? 'This tab' : ago(r.last)))];
       case 'history': return [r.starred && glyph('star', 'gl st'), el('span', {}, ago(r.last))];
       case 'closed': return el('span', {}, ago(r.last));
+      case 'found': return el('span', {}, r.meta.length > MAX_META ? `${r.meta.slice(0, MAX_META)}…` : r.meta);
       case 'bookmark': return el('span', {}, (r.path || '').split(' › ').pop());
       case 'account': return el('span', {}, r.acct);
       case 'answer': return el('span', {}, r.meta);

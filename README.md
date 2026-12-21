@@ -43,9 +43,27 @@ Type `gh` and say what you want: `gh my open prs`, `gh review`, `gh failing runs
 inside that repo. Seek learns your repos, pull requests, workflows and branches from your own history, turns your words into
 GitHub's filters, and opens GitHub's live page, where you are already signed in. No token, no API calls.
 
+## Claude and ChatGPT
+
+Type `claude`, `gpt` or `ai` and words. `claude kafka` reopens your past chat about Kafka (found by title in your history),
+`claude projects` opens your projects, `gpt goa` finds that ChatGPT chat or custom GPT, and a question like
+`claude how do I size a cluster` starts a new chat with it. `gpt temp …` asks in a temporary chat, `gpt web …` with web search.
+
+## Gmail and Google Drive
+
+`mail unread from rahul with attachment last week` opens Gmail's own search (`is:unread from:rahul has:attachment
+newer_than:7d`) in each of your accounts; name one to pick it (`mail work invoices`). Emails you opened before are found by
+subject. `sheet budget`, `doc onboarding`, `slides q3 mine` and `drive pdf invoices` find files you opened and search Drive
+for the rest; `new sheet` makes one in the account you choose. ⇥ on a Gmail or Drive row searches that account.
+
+## Inside your open tabs
+
+Type three letters or more and Seek also finds the words in the text of your open pages: “Inside Your Tabs” shows the line
+and its tab, and ↵ goes there and selects it. Pages the browser has put to sleep are skipped until you visit them.
+
 ## Privacy
 
-Seek reads your tabs, history and bookmarks only to search them, on your device. It sends nothing anywhere, except that
+Seek reads your tabs, history, bookmarks and the text of your open pages only to search them, on your device; page text is never stored. It sends nothing anywhere, except that
 the dock loads each pinned site's icon from that site;
 links you open go straight to their sites.
 

@@ -26,6 +26,10 @@
         a('detach', 'Move to New Window', '', 'window', () => ops.detach([t])),
         a('close', 'Close Tab', '⌘⌫', 'close', () => ops.closeTabs([t]), { danger: true })].filter(Boolean);
     }
+    if (r.kind === 'found') {
+      return [a('show', 'Show in Tab', '↵', 'arrow', () => ops.showIn(r), { short: 'Show in Tab' }), ...copies(r, ops),
+        a('look', 'Quick Look', '⌘Y', 'eye', () => ops.look(r))];
+    }
     if (r.kind === 'closed') {
       return [a('reopen', 'Reopen Tab', '↵', 'undo', () => ops.reopen(r), { short: 'Reopen' }),
         a('bg', 'Open in Background', '⌘↵', 'arrow', () => ops.open(r, 'background')), ...copies(r, ops)];

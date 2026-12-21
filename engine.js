@@ -19,14 +19,15 @@
     { n: 'Drive', u: 'https://drive.google.com/drive/u/?authuser=', host: 'drive.google.com', k: 'docs files' },
     { n: 'Meet', u: 'https://meet.google.com/?authuser=', host: 'meet.google.com', k: 'call video' },
   ];
-  const LIMIT = { top: 3, tabs: 5, history: 5, suggest: 5, bookmarks: 3, closed: 3, commands: 4, recent: 6, zeroSuggest: 4, filter: 60 };
-  const ORDER = [['tabs', 'Open Tabs'], ['suggest', 'Suggestions'], ['history', 'History'], ['bookmarks', 'Bookmarks'],
+  const LIMIT = { top: 3, tabs: 5, history: 5, inside: 4, suggest: 5, bookmarks: 3, closed: 3, commands: 4, recent: 6, zeroSuggest: 4, filter: 60 };
+  const ORDER = [['tabs', 'Open Tabs'], ['suggest', 'Suggestions'], ['history', 'History'], ['inside', 'Inside Your Tabs'], ['bookmarks', 'Bookmarks'],
     ['closed', 'Recently Closed'], ['commands', 'Commands']];
   const FLOOR = { tab: 0.4, command: 0.85 }; // weakest match still shown; others need .55
   const FILTERS = [['tabs', 'Open Tabs', 'tabs', 'blue'], ['history', 'History', 'clock', 'indigo'], ['bookmarks', 'Bookmarks', 'star', 'orange'],
     ['closed', 'Recently Closed', 'undo', 'green'], ['commands', 'Commands', 'command', 'gray']]
     .map(([filter, n, glyph, color]) => ({ kind: 'filter', id: `f:${filter}`, n, filter, glyph, color, alias: [filter[0]] }));
   const GH_REPOS = 40; // repos you visited, offered as rows you can ⇥ into
+  const INSIDE_MIN = 3; // letters typed before the text of your open pages is searched
   const PICK_PREFIX = 24, PICK_KEEP = 6, QUERIES_KEEP = 20, TOP_PICKS = 2, HISTORY_PRELOAD = 1500;
 
   // ---------- settings, and what you picked: per typed prefix, plus the searches you ran (↑ brings them back) ----------
@@ -80,6 +81,20 @@
     lastSig = now;
     if (changed) src = null;
     return changed;
+  }
+  // the text of your open pages: each page's Seek finds the lines with every word (overlay.js); nothing leaves the browser
+  let found = { q: '', rows: [] };
+  async function inside(text) {
+    const q = text.trim().toLowerCase();
+    if (q.length < INSIDE_MIN || q.startsWith('/')) return false;
+    const byId = new Map(data.tabs.map((r) => [r.tab.id, r]));
+    const rows = (await Browser.find(q)).sort((a, b) => b.count - a.count).flatMap((f) => {
+      const t = byId.get(f.tabId);
+      return t ? f.hits.slice(0, 2).map((line, i) => ({ kind: 'found', id: `in:${f.tabId}:${i}`, n: line, u: t.u, tab: t.tab, q, meta: t.n,
+        count: f.count, current: t.tab.id === data.here?.id })) : [];
+    });
+    found = { q, rows };
+    return rows.length > 0;
   }
   async function moreHistory(text) {
     const q = text.trim();
@@ -150,7 +165,8 @@
     const repos = gh.idx.repos.slice(0, GH_REPOS).map((r) => ({ u: `https://github.com/${r.full}`, r }))
       .filter(({ u }) => !open.has(norm(u)) && !links.some((l) => norm(l.u) === norm(u)))
       .map(({ u, r }) => ({ kind: 'link', id: `gh:r:${r.full}`, n: r.full, u, k: 'github repo', gh: r.full, meta: 'Repository', uses: mem.usage[norm(u)] || 0 }));
-    src = { tabs, accounts, links, sites, hist, marks, closed, commands: Commands.list(context()), open, gh, repos };
+    const chats = Chats.index([...tabs, ...hist]), gw = Google.context([...tabs, ...hist], allAccounts);
+    src = { tabs, accounts, links, sites, hist, marks, closed, commands: Commands.list(context()), open, gh, repos, chats, gw };
     return src;
   }
   const context = () => ({ here: data.here, tabs: data.tabs.map((r) => r.tab), closed: data.closed, windows: data.windows, mode,
@@ -180,6 +196,12 @@
   function lead(text, s) {
     const gh = GitHub.trigger(text);
     if (gh != null) return { rows: GitHub.rows(gh, s.gh), only: true, title: 'GitHub' };
+    // with words after it ("claude kafka", "mail from rahul") a pack answers alone; the bare word ("claude", "sheet")
+    // puts its rows on top and keeps the usual results, so an open tab or link of that name still shows
+    const words = /\s/.test(text.trim());
+    if (Chats.trigger(text)) { const rows = Chats.rows(text, s.chats); return words ? { rows, only: true, title: 'Chats' } : { rows }; }
+    const g = Google.rows(text, s.gw);
+    if (g?.length) return words ? { rows: g, only: true, title: /^(mail|gmail|email|inbox)/i.test(text.trim()) ? 'Gmail' : 'Google Drive' } : { rows: g };
     const keyed = Commands.keyword(text);
     if (keyed.length) return { rows: keyed, only: true };
     const rows = [...GitHub.recognize(text, s.gh), ...Commands.recognize(text), ...Answers.instant(text)];
@@ -220,7 +242,7 @@
     const head = lead(text, s);
     if (head.only) return [{ id: 'top', title: head.title || 'Top Hit', items: head.rows }, web(text.trim())];
     const groups = { tabs: scored(s.tabs, q), history: scored(s.hist, q), suggest: scored([...s.accounts, ...s.links, ...s.repos, ...s.sites], q),
-      bookmarks: scored(s.marks, q), closed: scored(s.closed, q), commands: scored(s.commands, q) };
+      bookmarks: scored(s.marks, q), closed: scored(s.closed, q), commands: scored(s.commands, q), inside: found.q === q ? found.rows : [] };
     let top = head.rows;
     if (!top.length) { // a habit (picked twice for this) or an exact alias becomes the top hit
       const best = Object.values(groups).flat().filter((r) => learned(q, keyOf(r)) >= TOP_PICKS || r._q >= 1.2).sort((a, b) => b._s - a._s)[0];
@@ -230,7 +252,7 @@
     const used = new Set(top.flatMap((r) => [r.id, keyOf(r)])), out = [];
     if (top.length) out.push({ id: 'top', title: 'Top Hit', items: top.slice(0, LIMIT.top) });
     ORDER.forEach(([id, title]) => {
-      const items = groups[id].filter((r) => !used.has(r.id) && !used.has(keyOf(r))).slice(0, LIMIT[id]);
+      const items = groups[id].filter((r) => !used.has(r.id) && (id === 'inside' || !used.has(keyOf(r)))).slice(0, LIMIT[id]);
       items.forEach((r) => { used.add(r.id); used.add(keyOf(r)); });
       if (items.length) out.push({ id, title, items });
     });
@@ -238,6 +260,7 @@
     return out;
   }
 
-  window.Core = { mode, ready, host, load, moreHistory, forget, sections, learn, keyOf, context, filters: FILTERS, github: () => sources().gh,
+  window.Core = { mode, ready, host, load, moreHistory, inside, forget, sections, learn, keyOf, context, filters: FILTERS, github: () => sources().gh,
+    chats: () => sources().chats, google: () => sources().gw,
     get data() { return data; }, queries: () => mem.queries };
 })();

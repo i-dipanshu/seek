@@ -108,7 +108,37 @@
     else if (msg.seek === 'open') { tabId = msg.tabId ?? null; if (!shown) open(msg.shot); }
     else if (msg.seek === 'shot') { if (shown && ready) tell({ seek: 'shot', shot: msg.shot, pre: msg.pre }); else if (shown) { shot = msg.shot; pre = Boolean(msg.pre); } }
     else if (msg.seek === 'close') { if (shown) close(); }
+    else if (msg.seek === 'find') reply(findText(msg.q));
+    else if (msg.seek === 'reveal') reveal(msg.q);
     else if (msg.seek === 'toggle') { tabId = msg.forTab ?? msg.tabId ?? tabId; toggle(msg.shot || ''); }
+  }
+  // ---------- searching this page's text for Seek, and showing a match ----------
+  const TEXT_TTL_MS = 5000, HITS = 3, SNIP = 140, LEAD = 40; // text is re-read after this long; lines kept, their length
+  let pageText = '', textAt = 0;
+  function snip(line, at) {
+    const from = Math.max(0, at - LEAD), out = line.slice(from, from + SNIP).trim();
+    return `${from ? '…' : ''}${out}${from + SNIP < line.length ? '…' : ''}`;
+  }
+  function findText(q) {
+    const ws = String(q || '').toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+    if (!ws.length || !document.body) return null;
+    if (Date.now() - textAt > TEXT_TTL_MS) { pageText = document.body.innerText || ''; textAt = Date.now(); }
+    const hits = [];
+    let count = 0;
+    for (const line of pageText.split(/\n+/)) {
+      const l = line.toLowerCase();
+      if (!ws.every((w) => l.includes(w))) continue;
+      count++;
+      if (hits.length < HITS) hits.push(snip(line.replace(/\s+/g, ' '), l.replace(/\s+/g, ' ').indexOf(ws[0])));
+    }
+    return { hits, count };
+  }
+  function reveal(q) {
+    const ws = String(q || '').split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length);
+    getSelection()?.removeAllRanges();
+    const hit = typeof window.find === 'function' && [String(q).trim(), ws[0]].some((t) => t && window.find(t, false, false, true));
+    const node = hit && getSelection().rangeCount ? getSelection().getRangeAt(0).startContainer.parentElement : null;
+    node?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('message', onFrame);
