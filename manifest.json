@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Seek",
-  "version": "0.3.3",
+  "version": "0.3.5",
   "description": "A command bar on every page and a calm new tab: search your tabs, bookmarks and history, search inside sites, get instant answers, and keep your sites in a dock.",
   "icons": {
     "16": "icon-16.png",

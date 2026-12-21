@@ -61,7 +61,7 @@
     const acts = actions(r);
     let extra = acts.slice(1).filter((a) => a.key === '⌘↵' || a.key === '⇥').slice(0, 2).map((a) => hint(a.n, a.key, a.run));
     if (S.picked.size) extra = [hint(`Close ${S.picked.size} Tabs`, '⌘⌫', closePicked)];
-    ui.hints.replaceChildren(...extra, acts.length ? el('span', { className: 'sep' }) : null, acts.length ? hint('Actions', '⌘K', menu) : null);
+    ui.hints.replaceChildren(...extra, ...(acts.length ? [el('span', { className: 'sep' }), hint('Actions', '⌘K', menu)] : []));
     ui.crumb.replaceChildren(glyph(S.token?.glyph || 'search', 'gl cg'), el('span', {}, S.token ? S.token.label : 'Seek'));
   }
 

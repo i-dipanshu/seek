@@ -22,7 +22,7 @@ tabs, history, bookmarks and the web, get instant answers, and act on tabs, all 
 **Orion**: Settings → Extensions → Install from Disk, and pick the unzipped folder.
 
 **Firefox** (128 or later): install from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/seek-command-bar/)
-(once Mozilla's review is done), or download [seek-0.3.3.xpi](https://raw.githubusercontent.com/i-dipanshu/seek/main/firefox/seek-0.3.3.xpi)
+(once Mozilla's review is done), or download [seek-0.3.5.xpi](https://raw.githubusercontent.com/i-dipanshu/seek/main/firefox/seek-0.3.5.xpi)
 and drag it onto a Firefox window (or Add-ons → ⚙ → Install Add-on From File), then click **Add**. It is signed by
 Mozilla and updates itself.
 To get Firefox's own new tab back, choose it under Settings → Home → New tabs.

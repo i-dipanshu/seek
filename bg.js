@@ -183,6 +183,25 @@ api.tabs.onRemoved.addListener(async (tabId) => {
   await api.storage.local.remove(keysOf(tabId));
 });
 
+// ---------- calls the panel can't make itself (Firefox: a panel framed in a website has no tabs or history; bridge.js) ----------
+const RPC = {
+  tabs: ['query', 'get', 'update', 'create', 'remove', 'reload', 'duplicate', 'move'],
+  windows: ['getLastFocused', 'update', 'create'],
+  history: ['search', 'deleteUrl', 'addUrl'],
+  bookmarks: ['getTree', 'get', 'remove', 'create', 'search'],
+  sessions: ['getRecentlyClosed', 'restore'],
+  topSites: ['get'],
+};
+api.runtime.onMessage.addListener((m, sender) => {
+  if (m?.seek !== 'rpc') return;
+  // only Seek's own pages, never a website's content script, and only these calls
+  if (!sender.url?.startsWith(api.runtime.getURL('')) || !RPC[m.ns]?.includes(m.fn)) {
+    console.warn('seek: refused', m.ns, m.fn, 'from', sender.url);
+    return Promise.reject(new Error('not allowed'));
+  }
+  return api[m.ns][m.fn](...(m.args || []));
+});
+
 // ---------- first run: everything works the moment Seek is installed, with no reloads ----------
 const WEB = /^https?:/;
 // every open page gets Seek now, and each window's visible tab gets its preview
