@@ -61,10 +61,7 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "panel.html",
-        "*.css",
-        "*.js",
-        "*.png"
+        "panel.html"
       ],
       "matches": [
         "<all_urls>"
@@ -82,5 +79,6 @@
       },
       "update_url": "https://raw.githubusercontent.com/i-dipanshu/seek/main/firefox/updates.json"
     }
-  }
+  },
+  "incognito": "not_allowed"
 }

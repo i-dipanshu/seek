@@ -90,6 +90,7 @@
         return;
       }
       // over a new-tab page of this extension, the page itself navigates: no round trip through the browser at all
+      if (!Browser.safe(r.u)) return fail(new Error('Seek opens only web addresses'));
       if (w === 'here' && inFrame && sameOriginParent()) {
         close({ instant: true, silent: true });
         window.top.location.href = r.u;
@@ -278,7 +279,7 @@
   // pre: already blurred by the background (a small picture, no CSS blur needed); builds that send the full screenshot
   // (Orion's Home) get the blur in CSS
   function setGlass(shot, pre = false) {
-    const ok = typeof shot === 'string' && shot.startsWith('data:image/');
+    const ok = typeof shot === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(shot);
     ui.panel.classList.toggle('glass', ok);
     ui.panel.classList.toggle('preblurred', ok && Boolean(pre));
     ui.spot.style.setProperty('--shot', ok ? `url("${shot}")` : 'none');

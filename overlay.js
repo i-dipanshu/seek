@@ -25,7 +25,10 @@
     while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
     return el;
   }
-  const tell = (msg) => frame?.contentWindow?.postMessage(msg, '*');
+  // only Seek's own panel may receive: if the page navigated the frame elsewhere, the message (with the page's picture
+  // and what you typed) is dropped
+  const ORIGIN = new URL(api.runtime.getURL('')).origin;
+  const tell = (msg) => frame?.contentWindow?.postMessage(msg, ORIGIN);
   function hand() {
     frame.focus();
     tell({ seek: 'focus', text: typed, shot, pre, tabId, canPaste: editable(before) });
@@ -50,7 +53,13 @@
     shot = picture || '';
     if (frame) { frame.style.display = 'block'; if (ready) hand(); return; }
     frame = document.createElement('iframe');
-    frame.src = api.runtime.getURL('panel.html');
+    // a website could frame panel.html itself (it has to be reachable for this frame): the panel works only with a
+    // one-time key that this script leaves in extension storage, out of any website's reach (keys.js checks it)
+    // getRandomValues, not randomUUID: plain http pages are not secure contexts and have no randomUUID
+    const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''), made = frame;
+    api.storage.local.set({ [`frame:${key}`]: Date.now() })
+      .then(() => { if (frame === made) made.src = `${api.runtime.getURL('panel.html')}#${key}`; })
+      .catch((e) => { console.warn('seek: could not open the panel:', e.message); hide(); });
     frame.dataset.seek = '';
     frame.setAttribute('allow', 'clipboard-write');
     // the same color-scheme on the frame and its page keeps it see-through in Chrome; hidden until the panel is ready

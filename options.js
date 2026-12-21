@@ -8,7 +8,7 @@ function parseLinks(text) {
   return text.split('\n').map((l) => l.split('|').map((x) => x.trim())).filter(([n, u]) => n && u).map(([n, u, k = '']) => {
     const url = /^[a-z][a-z0-9+.-]*:/i.test(u) ? u : `https://${u}`;
     return { n, u: url, k };
-  });
+  }).filter((l) => /^https?:\/\//i.test(l.u)); // a javascript: link would run code when opened
 }
 // the new tab switch: kept in synced storage, and mirrored in localStorage so the new tab can check it before drawing
 const FIREFOX = /Firefox\//.test(navigator.userAgent);

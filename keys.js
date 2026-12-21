@@ -77,15 +77,28 @@
 
   // the page (overlay.js) shows the frame and hands over focus, with anything typed while it loaded and a picture of
   // the page for the glass; a second press of the shortcut asks to close
+  // in a frame, the panel answers only when overlay.js made it: the address carries a one-time key left in extension
+  // storage, which a website cannot write. A page framing panel.html itself gets an inert, empty frame.
+  const api = globalThis.browser || globalThis.chrome;
+  let trusted = window.top === window;
+  const vetted = trusted ? Promise.resolve(true) : (async () => {
+    const key = `frame:${location.hash.slice(1)}`;
+    if (!/^frame:[0-9a-f]{32}$/.test(key)) return false;
+    const ok = Boolean((await api.storage.local.get(key))[key]);
+    await api.storage.local.remove(key);
+    return ok;
+  })().catch((e) => { console.warn('seek: frame check failed:', e.message); return false; });
+  vetted.then((ok) => { trusted = ok; if (!ok) console.warn('seek: this frame was not made by Seek; staying empty'); });
   window.addEventListener('message', (e) => {
-    if (e.source !== window.parent || !e.data || typeof e.data.seek !== 'string') return;
+    if (!trusted || e.source !== window.parent || !e.data || typeof e.data.seek !== 'string') return;
     if (e.data.seek === 'focus') P.opened(e.data);
     else if (e.data.seek === 'close-request') P.close();
     else if (e.data.seek === 'shot' && S.open) P.setGlass(e.data.shot, e.data.pre);
   });
   window.addEventListener('focus', () => { if (S.open && !Menu.shown) ui.input.focus({ preventScroll: true }); });
 
-  Core.ready.then(() => {
+  Promise.all([Core.ready, vetted]).then(([, ok]) => {
+    if (!ok) return;
     if (P.inFrame) window.parent.postMessage({ seek: 'ready' }, '*');
     else P.opened(); // the toolbar popup or Seek's own window: open at once
   });

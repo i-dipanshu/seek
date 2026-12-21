@@ -66,6 +66,7 @@ and its tab, and ↵ goes there and selects it. Pages the browser has put to sle
 Seek reads your tabs, history, bookmarks and the text of your open pages only to search them, on your device; page text is never stored. It sends nothing anywhere, except that
 the dock loads each pinned site's icon from that site;
 links you open go straight to their sites.
+Full details: [PRIVACY.md](PRIVACY.md). Seek does not run in private windows.
 
 ## License
 

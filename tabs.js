@@ -65,7 +65,10 @@
   }
   // where: 'new' (focused new tab), 'background' (new tab, stay here), 'here' (replace the page Seek is over)
   // cur: the tab Seek is over, when the caller already knows it (asking the browser again costs time)
+  // a bookmarklet or a pasted javascript:/data: address would run code: Seek never opens those
+  const safe = (u) => typeof u === 'string' && !/^\s*(javascript|data|vbscript|blob):/i.test(u);
   async function open(url, where = 'new', cur = null) {
+    if (!safe(url)) throw new Error('Seek opens only web addresses');
     cur ||= await here();
     if (where === 'here' && cur) return api.tabs.update(cur.id, { url });
     return api.tabs.create({ url, active: where !== 'background', ...(cur ? { windowId: cur.windowId, index: cur.index + 1 } : {}) });
@@ -121,5 +124,5 @@
   const reveal = (tabId, q) => api.tabs.sendMessage(tabId, { seek: 'reveal', q }).catch((e) => console.warn('seek: could not show the match:', e.message));
 
   window.Browser = { here, tabs, history, bookmarks, closed, topSites, shot, full, go, open, close, reopen, pin, mute, reload, duplicate,
-    detach, mergeWindows, forget, unbookmark, bookmark, find, reveal };
+    detach, mergeWindows, forget, unbookmark, bookmark, find, reveal, safe };
 })();

@@ -22,7 +22,9 @@
     const app = document.querySelector(`#dock .app[data-key="${key}"]`);
     if (!app) return false;
     Fx.bounce(app);
-    location.href = app.getAttribute('href');
+    const href = app.getAttribute('href') || '';
+    if (!/^https?:/i.test(href)) return false;
+    location.href = href;
     return true;
   }
   const seek = () => window.__seek;
