@@ -61,13 +61,12 @@
     svg('path', { d: GLYPHS[name] || GLYPHS.arrow }));
   // Chrome serves the icon of any page it has seen, from its own cache. Other browsers have no such cache: there a row
   // shows a glyph rather than asking every site in the results for its icon (no requests as you type). Builds for a
-  // single person may set SITE_ICONS to ask the sites instead (Orion's Home does).
+  // single person may ask the sites instead, by setting siteIcons in their local/extra.js.
   const CHROME = /Chrome\//.test(navigator.userAgent);
-  const SITE_ICONS = false;
   function favicon(u, size = 32) {
     try {
       if (!/^https?:/.test(u)) return '';
-      if (!CHROME) return SITE_ICONS ? `${new URL(u).origin}/favicon.ico` : '';
+      if (!CHROME) return window.SeekExtra?.siteIcons ? `${new URL(u).origin}/favicon.ico` : '';
       if (!api?.runtime?.getURL) return '';
       const x = new URL(api.runtime.getURL('/_favicon/'));
       x.searchParams.set('pageUrl', u);

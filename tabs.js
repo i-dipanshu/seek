@@ -112,14 +112,37 @@
   }
 
   // ---------- the text of open pages: each page's Seek (overlay.js) answers with the lines that hold every word ----------
-  const FIND_WAIT_MS = 350, FIND_TABS = 80; // a page slower than this is left out; at most this many pages are asked
+  const FIND_WAIT_MS = 800, FIND_TABS = 80; // a page slower than this is left out; at most this many pages are asked
   const sleep = (t) => new Promise((r) => setTimeout(r, t, null));
   async function find(q) {
     if (!has('tabs')) return [];
     const list = (await api.tabs.query({})).filter((t) => /^https?:/.test(t.url || '') && !t.discarded).slice(0, FIND_TABS);
-    const ask = (t) => Promise.race([api.tabs.sendMessage(t.id, { seek: 'find', q }).catch(() => null), sleep(FIND_WAIT_MS)]);
+    const viaPage = (t) => api.tabs.sendMessage(t.id, { seek: 'find', q }).catch(() => null);
+    // Orion drops the page's reply to a message, so there Seek reads the page with a one-off script instead
+    const viaScript = (t) => api.scripting.executeScript({ target: { tabId: t.id }, func: findInPage, args: [q] })
+      .then((r) => r?.[0]?.result ?? null).catch((e) => { console.warn('seek: no page text from', t.url, e.message); return null; });
+    const ask = async (t) => {
+      let r = await Promise.race([viaPage(t), sleep(FIND_WAIT_MS)]);
+      if (r == null && has('scripting')) r = await Promise.race([viaScript(t), sleep(FIND_WAIT_MS)]);
+      return r;
+    };
     const res = await Promise.all(list.map(async (t) => { const r = await ask(t); return r?.count ? { tabId: t.id, ...r } : null; }));
     return res.filter(Boolean);
+  }
+  // runs inside the page, on its own: the same search as overlay.js's findText
+  function findInPage(q) {
+    const ws = String(q || '').toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+    if (!ws.length || !document.body) return null;
+    const hits = [];
+    let count = 0;
+    for (const line of (document.body.innerText || '').split(/\n+/)) {
+      const flat = line.replace(/\s+/g, ' '), l = flat.toLowerCase();
+      if (!ws.every((w) => l.includes(w))) continue;
+      count++;
+      if (hits.length < 3) { const at = l.indexOf(ws[0]), from = Math.max(0, at - 40), out = flat.slice(from, from + 140).trim();
+        hits.push((from ? '\u2026' : '') + out + (from + 140 < flat.length ? '\u2026' : '')); }
+    }
+    return { hits, count };
   }
   const reveal = (tabId, q) => api.tabs.sendMessage(tabId, { seek: 'reveal', q }).catch((e) => console.warn('seek: could not show the match:', e.message));
 

@@ -15,7 +15,8 @@
   let unload = 0;
   const TOGGLE_GAP_MS = 400; // a shortcut seen by both the page and the background toggles once
   const UNLOAD_MS = 10 * 60 * 1000; // a closed panel is let go after this long
-  const SHORTCUT_T = false; // builds where ⌘T opens Seek (Orion's Home) set this to true
+  // Orion (WebKit, with both the browser and chrome namespaces, and not Firefox) lets a page see ⌘T: there it opens Seek
+  const SHORTCUT_T = Boolean(globalThis.browser && globalThis.chrome) && !/^moz-extension:/.test(api.runtime.getURL(''));
   // on an extension page (a new-tab page that hosts Seek) messages reach every such page: answer only for this tab
   let myTab = null;
   api.tabs?.getCurrent?.().then((t) => { myTab = t?.id ?? null; }).catch(() => {});
@@ -117,7 +118,12 @@
     else if (msg.seek === 'open') { tabId = msg.tabId ?? null; if (!shown) open(msg.shot); }
     else if (msg.seek === 'shot') { if (shown && ready) tell({ seek: 'shot', shot: msg.shot, pre: msg.pre }); else if (shown) { shot = msg.shot; pre = Boolean(msg.pre); } }
     else if (msg.seek === 'close') { if (shown) close(); }
-    else if (msg.seek === 'find') reply(findText(msg.q));
+    else if (msg.seek === 'find') {
+      // Orion and Firefox take the answer as a returned promise; Chrome takes it through reply
+      const found = findText(msg.q);
+      reply(found);
+      return globalThis.browser ? Promise.resolve(found) : undefined;
+    }
     else if (msg.seek === 'reveal') reveal(msg.q);
     else if (msg.seek === 'toggle') { tabId = msg.forTab ?? msg.tabId ?? tabId; toggle(msg.shot || ''); }
   }
