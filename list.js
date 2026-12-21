@@ -24,6 +24,7 @@
       case 'bookmark': return el('span', {}, (r.path || '').split(' › ').pop());
       case 'account': return el('span', {}, r.acct);
       case 'answer': return el('span', {}, r.meta);
+      case 'go': case 'link': return r.meta ? el('span', {}, r.meta) : null;
       case 'command': return r.affects ? el('span', {}, `${r.affects.length} tab${r.affects.length === 1 ? '' : 's'}`) : null;
       default: return null;
     }

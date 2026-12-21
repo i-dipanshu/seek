@@ -35,6 +35,11 @@
   // what a row can search, if anything: { label, url(q) }
   function searchFor(h) {
     if (!h || !['site', 'account', 'link', 'tab', 'history', 'bookmark', 'page'].includes(h.kind)) return null;
+    // any GitHub row: ⇥ searches GitHub in plain words (github.js), inside that row's repo if it has one
+    if (hostOf(h.u) === 'github.com') {
+      const full = h.gh || GHIndex.place(h.u, h.n)?.full || '';
+      return { label: full ? full.split('/')[1] : 'GitHub', url: (q) => `https://github.com/search?q=${enc(q)}`, u: full ? `https://github.com/${full}` : 'https://github.com/', gh: { repo: full } };
+    }
     if (h.acct && ACCOUNT_SEARCH[h.host]) return { label: h.n, url: (q) => ACCOUNT_SEARCH[h.host](q, h), u: h.u };
     const site = h.site || SITES.find((s) => s.host === hostOf(h.u));
     return site ? { label: site.n, url: site.search, u: site.home } : null;

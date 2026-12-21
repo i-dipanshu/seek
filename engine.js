@@ -26,6 +26,7 @@
   const FILTERS = [['tabs', 'Open Tabs', 'tabs', 'blue'], ['history', 'History', 'clock', 'indigo'], ['bookmarks', 'Bookmarks', 'star', 'orange'],
     ['closed', 'Recently Closed', 'undo', 'green'], ['commands', 'Commands', 'command', 'gray']]
     .map(([filter, n, glyph, color]) => ({ kind: 'filter', id: `f:${filter}`, n, filter, glyph, color, alias: [filter[0]] }));
+  const GH_REPOS = 40; // repos you visited, offered as rows you can ⇥ into
   const PICK_PREFIX = 24, PICK_KEEP = 6, QUERIES_KEEP = 20, TOP_PICKS = 2, HISTORY_PRELOAD = 1500;
 
   // ---------- settings, and what you picked: per typed prefix, plus the searches you ran (↑ brings them back) ----------
@@ -145,7 +146,11 @@
     }
     const marks = data.bookmarks.filter((b) => !seen.has(norm(b.u)));
     const closed = data.closed.filter((c) => !open.has(norm(c.u)));
-    src = { tabs, accounts, links, sites, hist, marks, closed, commands: Commands.list(context()), open };
+    const gh = GitHub.context([...tabs, ...hist, ...allLinks], data.here);
+    const repos = gh.idx.repos.slice(0, GH_REPOS).map((r) => ({ u: `https://github.com/${r.full}`, r }))
+      .filter(({ u }) => !open.has(norm(u)) && !links.some((l) => norm(l.u) === norm(u)))
+      .map(({ u, r }) => ({ kind: 'link', id: `gh:r:${r.full}`, n: r.full, u, k: 'github repo', gh: r.full, meta: 'Repository', uses: mem.usage[norm(u)] || 0 }));
+    src = { tabs, accounts, links, sites, hist, marks, closed, commands: Commands.list(context()), open, gh, repos };
     return src;
   }
   const context = () => ({ here: data.here, tabs: data.tabs.map((r) => r.tab), closed: data.closed, windows: data.windows, mode,
@@ -173,9 +178,11 @@
   }
   // first: a keyword ("g x"), something pasted, an instant answer, an address (or its open tab)
   function lead(text, s) {
+    const gh = GitHub.trigger(text);
+    if (gh != null) return { rows: GitHub.rows(gh, s.gh), only: true, title: 'GitHub' };
     const keyed = Commands.keyword(text);
     if (keyed.length) return { rows: keyed, only: true };
-    const rows = [...Commands.recognize(text), ...Answers.instant(text)];
+    const rows = [...GitHub.recognize(text, s.gh), ...Commands.recognize(text), ...Answers.instant(text)];
     const url = asUrl(text.trim());
     if (url) {
       const t = s.open.get(norm(url));
@@ -211,25 +218,26 @@
     if (!q) return zero(s);
     if (q.startsWith('/')) return [{ id: 'filters', title: 'Filters', items: FILTERS.filter((f) => q.length < 2 || quality(f, q.slice(1)) >= 0.85) }];
     const head = lead(text, s);
-    if (head.only) return [{ id: 'top', title: 'Top Hit', items: head.rows }, web(text.trim())];
-    const groups = { tabs: scored(s.tabs, q), history: scored(s.hist, q), suggest: scored([...s.accounts, ...s.links, ...s.sites], q),
+    if (head.only) return [{ id: 'top', title: head.title || 'Top Hit', items: head.rows }, web(text.trim())];
+    const groups = { tabs: scored(s.tabs, q), history: scored(s.hist, q), suggest: scored([...s.accounts, ...s.links, ...s.repos, ...s.sites], q),
       bookmarks: scored(s.marks, q), closed: scored(s.closed, q), commands: scored(s.commands, q) };
     let top = head.rows;
     if (!top.length) { // a habit (picked twice for this) or an exact alias becomes the top hit
       const best = Object.values(groups).flat().filter((r) => learned(q, keyOf(r)) >= TOP_PICKS || r._q >= 1.2).sort((a, b) => b._s - a._s)[0];
       if (best) top = [best];
     }
-    const used = new Set(top.map((r) => r.id)), out = [];
+    // a page shows once: by row and by address (a repo row and its history row)
+    const used = new Set(top.flatMap((r) => [r.id, keyOf(r)])), out = [];
     if (top.length) out.push({ id: 'top', title: 'Top Hit', items: top.slice(0, LIMIT.top) });
     ORDER.forEach(([id, title]) => {
-      const items = groups[id].filter((r) => !used.has(r.id)).slice(0, LIMIT[id]);
-      items.forEach((r) => used.add(r.id));
+      const items = groups[id].filter((r) => !used.has(r.id) && !used.has(keyOf(r))).slice(0, LIMIT[id]);
+      items.forEach((r) => { used.add(r.id); used.add(keyOf(r)); });
       if (items.length) out.push({ id, title, items });
     });
     out.push(web(text.trim()));
     return out;
   }
 
-  window.Core = { mode, ready, host, load, moreHistory, forget, sections, learn, keyOf, context, filters: FILTERS,
+  window.Core = { mode, ready, host, load, moreHistory, forget, sections, learn, keyOf, context, filters: FILTERS, github: () => sources().gh,
     get data() { return data; }, queries: () => mem.queries };
 })();

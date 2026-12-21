@@ -36,6 +36,13 @@ options; Firefox: Add-ons → Seek → Preferences).
 
 In Chrome the address bar keeps the keyboard on a new tab, so click the page (or press **⌥Space**) before typing.
 
+## GitHub, in plain words
+
+Type `gh` and say what you want: `gh my open prs`, `gh review`, `gh failing runs shiba`, `gh deploy runs on main`,
+`gh 482 checks`, `gh kafka consumer in go`, `gh new pr`, `gh secrets`, `gh clone`. Or press ⇥ on any GitHub row to search
+inside that repo. Seek learns your repos, pull requests, workflows and branches from your own history, turns your words into
+GitHub's filters, and opens GitHub's live page, where you are already signed in. No token, no API calls.
+
 ## Privacy
 
 Seek reads your tabs, history and bookmarks only to search them, on your device. It sends nothing anywhere, except that

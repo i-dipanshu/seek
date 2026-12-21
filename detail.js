@@ -16,8 +16,9 @@
     const rows = pairs.filter(([, v]) => v);
     return rows.length ? el('dl', { className: 'facts' }, rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])) : null;
   }
+  const safe = (t) => { try { return decodeURIComponent(t.replace(/\+/g, ' ')); } catch { return t; } };
   function address(u) {
-    try { const x = new URL(u); return `${x.host.replace(/^www\./, '')}${x.pathname === '/' ? '' : decodeURI(x.pathname)}${x.search}`; }
+    try { const x = new URL(u); return `${x.host.replace(/^www\./, '')}${x.pathname === '/' ? '' : decodeURI(x.pathname)}${safe(x.search)}`; }
     catch { return u || ''; }
   }
   const hero = (r) => el('div', { className: 'hero' }, List.icon(r));
@@ -50,7 +51,7 @@
     return el('div', { className: 'card centred' }, hero(r), ...name(r.n, address(r.u)), facts([
       ['Visits', r.visits ? String(r.visits) : ''], ['Last visit', r.kind === 'history' ? when(r.last) : ''],
       ['Typed', r.typed ? `${r.typed} time${r.typed === 1 ? '' : 's'}` : ''], ['Folder', r.path], ['Closed', r.kind === 'closed' ? when(r.last) : ''],
-      ['Account', r.acct], ['Search', s ? `⇥ searches ${s.label}` : '']]));
+      ['Account', r.acct], ['Understood', r.said], ['Filter', r.query], ['Search', s ? `⇥ searches ${s.label}` : '']]));
   }
   function answerCard(r, ctx) {
     const d = r.detail || { big: r.n };

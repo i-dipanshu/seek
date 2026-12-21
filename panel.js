@@ -24,6 +24,7 @@
   function sections(text) {
     if (S.token?.type !== 'site') return Core.sections(text, S.token?.filter);
     const t = text.trim(), s = S.token;
+    if (s.gh) return [{ id: 'scope', title: s.gh.repo || 'GitHub', items: GitHub.rows(t, Core.github(), s.gh.repo) }];
     const row = t ? { kind: 'go', id: 'scope:q', n: `Search ${s.label} for “${t}”`, u: s.url(t), iconUrl: s.home, raw: true, cta: 'Search' }
       : { kind: 'go', id: 'scope:home', n: `Open ${s.label}`, u: s.home, raw: true };
     return [{ id: 'scope', title: s.label, items: [row] }];
@@ -205,7 +206,7 @@
   function enterScope(s) {
     Tour.mark('scope');
     const icon = ui.list.querySelector('.row.on .ic');
-    setToken({ type: 'site', label: s.label, url: s.url, home: s.u, iconUrl: s.u });
+    setToken({ type: 'site', label: s.label, url: s.url, home: s.u, iconUrl: s.u, gh: s.gh });
     const to = ui.token.querySelector('.ic')?.getBoundingClientRect();
     if (icon && to && !Motion.reduced) Motion.fly(icon, to, { timing: 'snappy' }).then((g) => g?.remove());
   }
