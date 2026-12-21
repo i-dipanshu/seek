@@ -55,6 +55,8 @@ const NEW_TAB = /^(chrome:\/\/newtab\/?|about:newtab|about:home)$/;
 const homepage = (url) => Boolean(url) && (url.startsWith(api.runtime.getURL('home.html')) || NEW_TAB.test(url));
 // deliver a message to the page's overlay.js, adding it first if the page has none (opened before Seek loaded). A page
 // still loading may not take the script or answer at once, so it gets a few short retries. Returns why it failed, or ''.
+// put Seek into a page that was open before the extension loaded (content scripts reach only pages loaded after)
+const inject = (tabId, file) => api.scripting.executeScript({ target: { tabId }, files: [file] });
 const REACH_TRIES = 4, REACH_GAP_MS = 150;
 async function reach(tab, msg) {
   let why = '';
@@ -179,4 +181,49 @@ api.tabs.onRemoved.addListener(async (tabId) => {
   const { order = [] } = await api.storage.local.get('order');
   await api.storage.local.set({ order: order.filter((id) => id !== tabId) });
   await api.storage.local.remove(keysOf(tabId));
+});
+
+// ---------- first run: everything works the moment Seek is installed, with no reloads ----------
+const WEB = /^https?:/;
+// every open page gets Seek now, and each window's visible tab gets its preview
+async function warmUp() {
+  const tabs = await api.tabs.query({});
+  await Promise.all(tabs.filter((t) => WEB.test(t.url || '') && !t.discarded)
+    .map((t) => inject(t.id, 'overlay.js').catch((e) => console.warn('seek: not in', t.url, e.message))));
+  for (const t of tabs.filter((x) => x.active)) await shoot(t.id);
+}
+// Gmail puts the address in its tab titles ("Inbox (3) - me@example.com - Gmail"): offer those accounts at once
+const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/;
+function labelFor(email, all) {
+  const [user, domain] = email.split('@');
+  const org = domain.split('.')[0];
+  const free = /^(gmail|googlemail)$/.test(org);
+  const clash = all.filter((e) => e.split('@')[1] === domain).length > 1;
+  const name = free || clash ? user : org;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+async function findAccounts() {
+  const { accounts = [] } = await api.storage.sync.get('accounts');
+  if (accounts.length) return accounts;
+  const seen = await api.history.search({ text: 'mail.google.com', startTime: 0, maxResults: 1000 });
+  const open = await api.tabs.query({ url: '*://mail.google.com/*' });
+  const emails = [...new Set([...open, ...seen].map((x) => (x.title || '').match(EMAIL)?.[0]?.toLowerCase()).filter(Boolean))];
+  const found = emails.map((email) => ({ label: labelFor(email, emails), email }));
+  if (found.length) await api.storage.sync.set({ accounts: found, accountsFound: true });
+  return found;
+}
+api.runtime.onInstalled.addListener(async ({ reason }) => {
+  try {
+    await warmUp();
+    if (reason !== 'install') {
+      // people updating already know Seek: no tour for them
+      const { tour } = await api.storage.local.get('tour');
+      if (!tour) await api.storage.local.set({ tour: { all: Date.now() } });
+      return;
+    }
+    await findAccounts().catch((e) => console.warn('seek: accounts not found:', e));
+    await api.tabs.create({ url: api.runtime.getURL('home.html?welcome') });
+  } catch (e) {
+    console.warn('seek: first run:', e);
+  }
 });

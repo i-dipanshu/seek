@@ -22,12 +22,16 @@ tabs, history, bookmarks and the web, get instant answers, and act on tabs, all 
 **Orion**: Settings → Extensions → Install from Disk, and pick the unzipped folder.
 
 **Firefox** (128 or later): install from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/seek-command-bar/)
-(once Mozilla's review is done), or download [seek-0.3.2.xpi](https://raw.githubusercontent.com/i-dipanshu/seek/main/firefox/seek-0.3.2.xpi)
+(once Mozilla's review is done), or download [seek-0.3.3.xpi](https://raw.githubusercontent.com/i-dipanshu/seek/main/firefox/seek-0.3.3.xpi)
 and drag it onto a Firefox window (or Add-ons → ⚙ → Install Add-on From File), then click **Add**. It is signed by
 Mozilla and updates itself.
 To get Firefox's own new tab back, choose it under Settings → Home → New tabs.
 
-Add your Google accounts and links in Seek's options (Chrome: `chrome://extensions` → Seek → Details → Extension
+On install Seek works at once, with no reloads: it joins every open tab, takes previews of the tabs you can see, fills
+the dock from your most visited and open sites, and finds the Gmail accounts in your history (from tab titles, on your
+device). A welcome tab then walks you through five moves, each ticking itself off as you make it.
+
+You can also add Google accounts and links in Seek's options (Chrome: `chrome://extensions` → Seek → Details → Extension
 options; Firefox: Add-ons → Seek → Preferences).
 
 In Chrome the address bar keeps the keyboard on a new tab, so click the page (or press **⌥Space**) before typing.

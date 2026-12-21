@@ -32,6 +32,7 @@
     const text = ui.input.value, my = ++S.seq, was = keep ? S.items[S.sel]?.id : null;
     S.sections = sections(text);
     S.items = List.render(ui.list, S.sections, S.token?.type === 'site' ? '' : text, primaryOf);
+    if (S.items[0]?.kind === 'answer') Tour.mark('answer');
     const ids = new Set(S.items.map((r) => r.id));
     S.picked.forEach((id) => { if (!ids.has(id)) S.picked.delete(id); });
     List.mark(ui.list, S.picked);
@@ -87,6 +88,7 @@
       close({ instant: true });
     },
     async switchTo(r) {
+      Tour.mark('switch');
       Core.learn(ui.input.value, r);
       if (r.current) return close();
       await zoomInto(r);
@@ -185,6 +187,7 @@
   function menu() {
     const r = S.items[S.sel];
     if (!r || Menu.shown) return Menu.close();
+    Tour.mark('menu');
     Menu.open(ui.panel, actions(r), r.tab?.title || r.n, () => focus());
   }
 
@@ -200,10 +203,11 @@
     update();
   }
   function enterScope(s) {
+    Tour.mark('scope');
     const icon = ui.list.querySelector('.row.on .ic');
     setToken({ type: 'site', label: s.label, url: s.url, home: s.u, iconUrl: s.u });
     const to = ui.token.querySelector('.ic')?.getBoundingClientRect();
-    if (icon && to && !Motion.reduced) Motion.fly(icon, to, { timing: 'snappy' }).then((g) => g.remove());
+    if (icon && to && !Motion.reduced) Motion.fly(icon, to, { timing: 'snappy' }).then((g) => g?.remove());
   }
   function dropToken() {
     const saved = S.token?.saved || '';
@@ -265,6 +269,7 @@
     Core.host(tabId);
     if (!inFrame) blockedHint();
     setGlass(shot, pre);
+    Tour.mark('open');
     if (!S.open) {
       S.open = true;
       Detail.reset();

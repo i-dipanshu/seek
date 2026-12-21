@@ -62,6 +62,7 @@
   // fly a copy of one element to where another is, e.g. a row's name into the search bar or a preview to full screen
   function fly(from, toRect, { timing = 'bouncy', fade = false, radius } = {}) {
     const r = from.getBoundingClientRect();
+    if (!r.width || !r.height) return Promise.resolve(null); // hidden (Seek opened from a closed state): nothing to fly
     const ghost = from.cloneNode(true);
     Object.assign(ghost.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`,
       margin: 0, zIndex: 100, pointerEvents: 'none', transformOrigin: '0 0' });

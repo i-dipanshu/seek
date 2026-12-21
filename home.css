@@ -162,3 +162,87 @@ img { display: block; -webkit-user-drag: none; }
 /* new tab turned off: nothing shows while Chrome's own new tab loads (home-off.js) */
 html.off body { display: none; }
 .app:hover .tip { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- first-run tour (welcome.js): a glass card under the clock; steps tick with a spring ---------- */
+.touring .time { font-size: clamp(56px, 9vh, 84px); transition: font-size .6s var(--spring); }
+.tour {
+  position: relative; width: min(520px, 100%); margin-top: 26px; padding: 18px 18px 14px; border-radius: var(--r);
+  background: var(--panel); box-shadow: var(--lift), inset 0 0 0 .5px var(--rim-hi);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8);
+  animation: tour-in .7s var(--spring) both .15s; -webkit-user-select: none; user-select: none;
+}
+.tour.leaving { animation: tour-out .32s var(--out) both; }
+@keyframes tour-in { from { opacity: 0; transform: translateY(18px) scale(.96); } }
+@keyframes tour-out { to { opacity: 0; transform: translateY(10px) scale(.97); } }
+.tour header { display: flex; align-items: center; gap: 12px; }
+.tour header img { width: 40px; height: 40px; filter: drop-shadow(0 2px 4px rgb(0 0 0 / .15)); }
+.tour header div { flex: 1; min-width: 0; }
+.tour h1 { margin: 0; font: 700 17px/1.2 var(--font); letter-spacing: -.02em; }
+.tour header p { margin: 2px 0 0; color: var(--label2); font-size: 12.5px; }
+.tour button {
+  flex: none; height: 26px; padding: 0 12px; border: 0; border-radius: 7px; background: var(--blue); color: #fff;
+  font: 600 12.5px var(--font); cursor: default; transition: transform .2s var(--spring), filter .15s;
+}
+.tour button:hover { filter: brightness(1.08); }
+.tour button:active { transform: scale(.95); }
+.tour button.skip, .tour button.plain { background: var(--fill); color: var(--label2); }
+.tour .track { height: 4px; margin: 14px 2px 10px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.tour .track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--blue), var(--indigo)); transition: width .7s var(--spring); }
+.tour .fix, .tour .found {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 9px 10px 9px 12px; border-radius: 12px; font-size: 12.5px;
+}
+.tour .fix { background: color-mix(in srgb, var(--orange) 14%, transparent); }
+.tour .found { background: color-mix(in srgb, var(--green) 13%, transparent); }
+.tour .fix > span:first-of-type, .tour .found > span { flex: 1; }
+.tour .fix .gl, .tour .found .gl { width: 17px; height: 17px; flex: none; }
+.tour .fix .gl { color: var(--orange); } .tour .found .gl { color: var(--green); }
+.tour .muted { color: var(--label2); font-size: 11.5px; }
+.tour ol { margin: 0; padding: 0; list-style: none; }
+.step {
+  display: flex; align-items: center; gap: 12px; padding: 9px 8px; border-radius: 12px;
+  animation: step-in .55s var(--spring) both calc(.25s + var(--i) * 55ms); transition: background .3s var(--out);
+}
+@keyframes step-in { from { opacity: 0; transform: translateY(8px); } }
+.step.now { background: var(--fill); }
+.step .dot {
+  flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--label3); color: #fff; transition: background .3s var(--out), box-shadow .3s var(--out);
+}
+.step .dot .gl { width: 14px; height: 14px; stroke-width: 2.6; stroke-dasharray: 22; stroke-dashoffset: 22; }
+.step.done .dot { background: var(--green); box-shadow: none; }
+.step.done .dot .gl { stroke-dashoffset: 0; transition: stroke-dashoffset .35s var(--out) .1s; }
+.step.just .dot { animation: pop .5s var(--bouncy); }
+@keyframes pop { 40% { transform: scale(1.35); } }
+.step .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.step b { font: 600 13.5px/1.25 var(--font); letter-spacing: -.01em; }
+.step small { color: var(--label2); font-size: 12px; }
+.step.done b { color: var(--label2); }
+.keys { display: inline-flex; gap: 4px; flex: none; }
+kbd {
+  display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 7px;
+  background: linear-gradient(var(--tip), var(--pill)); box-shadow: 0 1px 0 var(--icon-ring), inset 0 0 0 .5px var(--icon-ring);
+  font: 600 12.5px var(--font); color: var(--label); transition: transform .12s var(--out), box-shadow .12s var(--out), background .12s;
+}
+.step.now kbd { animation: nudge 2.4s var(--out) infinite 1.2s; }
+@keyframes nudge { 0%, 70%, 100% { transform: none; } 78% { transform: translateY(1.5px); box-shadow: 0 0 0 var(--icon-ring), inset 0 0 0 .5px var(--icon-ring); } }
+kbd.down, .step.now kbd.down { animation: none; transform: translateY(1.5px); background: color-mix(in srgb, var(--blue) 22%, var(--pill)); box-shadow: 0 0 0 transparent, inset 0 0 0 1px var(--blue); }
+.set p kbd { min-width: 22px; height: 22px; font-size: 11.5px; vertical-align: -5px; margin: 0 1px; }
+.step.done kbd { opacity: .45; }
+/* all done */
+.set { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px 10px 6px; animation: step-in .6s var(--spring) both; }
+.set .big { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: var(--green); color: #fff; animation: pop .6s var(--bouncy); box-shadow: 0 8px 24px -6px color-mix(in srgb, var(--green) 70%, transparent); }
+.set .big .gl { width: 30px; height: 30px; stroke-width: 2.8; }
+.set h2 { margin: 12px 0 4px; font: 700 20px/1.2 var(--font); letter-spacing: -.02em; }
+.set p { margin: 0 0 14px; max-width: 380px; color: var(--label2); font-size: 13px; line-height: 1.5; }
+.set .row { display: flex; gap: 8px; }
+.confetti { position: absolute; left: 50%; top: 42%; pointer-events: none; }
+.confetti i {
+  position: absolute; width: 7px; height: 11px; border-radius: 2px; background: hsl(var(--h) 90% 60%); opacity: 0;
+  animation: burst 1.1s cubic-bezier(.15, .7, .3, 1) both;
+}
+@keyframes burst {
+  0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(.6); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) rotate(260deg) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .tour, .step, .set, .confetti i, .step.now kbd { animation: none !important; } }
+.tour.all .skip { visibility: hidden; }

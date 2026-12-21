@@ -41,5 +41,9 @@ $('#save').addEventListener('click', async () => {
     $('#note').textContent = `Could not save: ${e.message}`;
   }
 });
+$('#tour').addEventListener('click', async () => {
+  await api.storage.local.remove('tour');
+  api.tabs.create({ url: api.runtime.getURL('home.html?welcome') });
+});
 load();
 newTab();

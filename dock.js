@@ -20,8 +20,19 @@
   async function start() {
     const saved = await Pins.load();
     if (saved) return saved;
+    // most visited first; a new browser has none yet, so the sites open right now fill the rest
     const top = await api.topSites?.get().catch(() => []) || [];
-    const first = top.filter((t) => /^https?:/.test(t.url)).slice(0, FIRST_PINS).map((t) => ({ n: Pins.short(t.title) || Pins.site(t.url), u: t.url, fav: '' }));
+    const open = await api.tabs.query({}).catch(() => []);
+    const seen = new Set(), first = [];
+    const add = (u, n) => {
+      if (!/^https?:/.test(u || '') || first.length >= FIRST_PINS) return;
+      const origin = new URL(u).origin;
+      if (seen.has(origin)) return;
+      seen.add(origin);
+      first.push({ n: n || Pins.site(u), u, fav: '' });
+    };
+    top.forEach((t) => add(t.url, Pins.short(t.title)));
+    open.forEach((t) => /^https?:/.test(t.url || '') && add(new URL(t.url).origin + '/'));
     await Pins.save(first);
     return first;
   }
