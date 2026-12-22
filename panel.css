@@ -59,7 +59,8 @@ button { font: inherit; }
   background: var(--shot) 0 0 / 100% 100% no-repeat; filter: blur(32px) saturate(1.8); transform: translateZ(0);
 }
 .panel.glass .mat::after { content: ''; position: absolute; inset: 0; background: var(--tint); }
-@supports (corner-shape: squircle) { .panel { border-radius: 28px; corner-shape: squircle; } }
+/* the rim takes the panel's corner shape too (it is not inherited): a round rim inside a squircle shows as a second corner */
+@supports (corner-shape: squircle) { .panel { border-radius: 28px; corner-shape: squircle; } .panel::after { corner-shape: squircle; } }
 
 /* ---------- search bar ---------- */
 .bar { position: relative; display: flex; align-items: center; gap: 10px; padding: 0 18px 0 17px; box-shadow: 0 .5px 0 var(--hair); }
