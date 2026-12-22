@@ -21,6 +21,10 @@
         {
           "version": "0.4.0",
           "update_link": "https://raw.githubusercontent.com/i-dipanshu/seek/main/firefox/seek-0.4.0.xpi"
+        },
+        {
+          "version": "0.4.3",
+          "update_link": "https://raw.githubusercontent.com/i-dipanshu/seek/main/firefox/seek-0.4.3.xpi"
         }
       ]
     }

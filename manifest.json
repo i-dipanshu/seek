@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Seek",
-  "version": "0.4.0",
+  "version": "0.4.3",
   "description": "A command bar on every page and a calm new tab. Search tabs, history and open pages, plus GitHub, Gmail and AI chats in plain words.",
   "icons": {
     "16": "icon-16.png",

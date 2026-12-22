@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.3 (December 2026; 0.4.4 on Firefox Add-ons)
 
 **Quicker to open and to search**
 - The panel loads a moment after you look at a tab, so the first open there is as quick as the rest. It is let go ten

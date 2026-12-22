@@ -28,7 +28,7 @@ Works in **Chrome, Edge, Brave, Arc, Firefox and Orion**. Free and open source (
 
 **Firefox** (version 128 or later)
 - From the store: [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/seek-command-bar/), once Mozilla's review is done.
-- Or now, from GitHub: open [seek-0.4.0.xpi](https://raw.githubusercontent.com/i-dipanshu/seek/main/firefox/seek-0.4.0.xpi)
+- Or now, from GitHub: open [seek-0.4.3.xpi](https://raw.githubusercontent.com/i-dipanshu/seek/main/firefox/seek-0.4.3.xpi)
   in Firefox and click **Add**. If it only downloads, go to Add-ons → ⚙ → **Install Add-on From File**. The file is signed
   by Mozilla, and Seek updates itself.
 
