@@ -220,7 +220,7 @@ One `manifest.json` serves Chrome and Firefox.
 | --- | --- |
 | `overlay.js` | runs in each page: shows the panel, and searches the page's text for Seek |
 | `bg.js` | the background: the shortcut, previews, first run |
-| `panel.html`, `panel.js`, `keys.js` | the panel and its keys |
+| `panel.html`, `first.js`, `panel.js`, `keys.js` | the panel, its first checks, and its keys |
 | `engine.js`, `match.js` | what to show for what you typed, and ranking |
 | `github.js`, `gh-*.js` | GitHub in plain words |
 | `chats.js`, `google.js`, `gw-words.js` | Claude and ChatGPT; Gmail and Drive |

@@ -54,7 +54,9 @@
     }
     clearTimeout(S.insideTimer);
     if (!keep && !S.token && text.trim().length >= 3) {
-      S.insideTimer = setTimeout(() => Core.inside(text).then((added) => { if (added && ui.input.value === text) update(true); }).catch(fail), INSIDE_PAUSE_MS);
+      // lines are drawn as tabs answer, and once more when all have
+      const draw = () => { if (ui.input.value === text) update(true); };
+      S.insideTimer = setTimeout(() => Core.inside(text, draw).then((added) => { if (added) draw(); }).catch(fail), INSIDE_PAUSE_MS);
     }
   }
   let raf = 0;
@@ -77,7 +79,7 @@
   }
 
   // ---------- what rows do ----------
-  async function refresh() { await Core.load(); update(true); }
+  async function refresh() { await Core.load(); update(true); if (await Core.rest) update(true); }
   const ops = {
     // opening never waits on the browser: some (Orion) answer only once the new page has loaded, which left Seek up
     // for seconds. Seek closes at once and the tab is made meanwhile.
@@ -284,7 +286,14 @@
     ui.panel.classList.toggle('preblurred', ok && Boolean(pre));
     ui.spot.style.setProperty('--shot', ok ? `url("${shot}")` : 'none');
   }
-  async function opened({ text = '', shot = '', pre = false, canPaste = false, tabId = null } = {}) {
+  // how long an open took, from the shortcut (timed by overlay.js) to the rows being on screen: in the console
+  function timed(t0, what) {
+    if (!t0) return;
+    requestAnimationFrame(() => setTimeout(() => console.debug(`seek: ${what} ${Date.now() - t0} ms after the shortcut`)));
+  }
+  // rows that arrive after the first draw are drawn once the open animation is over, so rebuilding can't drop its frames
+  const later = (changed) => { if (changed) setTimeout(() => { if (S.open) update(true); }, SETTLE_MS); };
+  async function opened({ text = '', shot = '', pre = false, canPaste = false, tabId = null, t0 = 0 } = {}) {
     S.page = { canPaste: Boolean(canPaste) };
     Core.host(tabId);
     if (!inFrame) blockedHint();
@@ -293,19 +302,15 @@
     if (!S.open) {
       S.open = true;
       Detail.reset();
-      ui.spot.hidden = false;
-      if (inFrame) {
-        // Spotlight-quick: visible on the first frame, settled in about a sixth of a second
-        Motion.animate(ui.veil, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
-        Motion.animate(ui.panel, [{ opacity: 0.4, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)' });
-      }
+      First.reveal(); // the box and its opening animation; already up when it was shown while the panel loaded
       // draw at once from what was loaded last time; only the very first open waits briefly for data
       const fresh = Core.load().catch(fail);
       if (Core.data.tabs.length || !(await Promise.race([fresh.then(() => true), sleep(FRESH_WAIT_MS)]))) {
         update();
-        // fresh rows only when something changed, and after the open animation, so rebuilding them can't drop its frames
-        fresh.then((changed) => { if (changed) setTimeout(() => { if (S.open) update(true); }, SETTLE_MS); });
+        fresh.then(later); // fresh rows only when something changed
       } else update();
+      timed(t0, 'rows drawn');
+      fresh.then(() => Core.rest).then(later).catch(fail); // the history comes last
     }
     focus();
     if (text) { ui.input.value += text; update(); }

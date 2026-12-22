@@ -54,6 +54,15 @@
     onKey(e);
   }, true);
 
+  // the shortcut that opened Seek closes it. The keyboard is in here, so the page (overlay.js) never sees the key: it is
+  // told, and toggles as for any press (where the browser's own command reports the same press, it counts once)
+  document.addEventListener('keydown', (e) => {
+    if (!P.inFrame || !S.open || e.code !== 'Space' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    window.parent.postMessage({ seek: 'shortcut' }, '*');
+  }, true);
+
   ui.list.addEventListener('pointermove', (e) => {
     if (!e.movementX && !e.movementY) return; // the list scrolled under a still pointer
     const row = e.target.closest('.row');
@@ -77,20 +86,10 @@
 
   // the page (overlay.js) shows the frame and hands over focus, with anything typed while it loaded and a picture of
   // the page for the glass; a second press of the shortcut asks to close
-  // in a frame, the panel answers only when overlay.js made it: the address carries a one-time key left in extension
-  // storage, which a website cannot write. A page framing panel.html itself gets an inert, empty frame.
-  const api = globalThis.browser || globalThis.chrome;
-  let trusted = window.top === window;
-  const vetted = trusted ? Promise.resolve(true) : (async () => {
-    const key = `frame:${location.hash.slice(1)}`;
-    if (!/^frame:[0-9a-f]{32}$/.test(key)) return false;
-    const ok = Boolean((await api.storage.local.get(key))[key]);
-    await api.storage.local.remove(key);
-    return ok;
-  })().catch((e) => { console.warn('seek: frame check failed:', e.message); return false; });
-  vetted.then((ok) => { trusted = ok; if (!ok) console.warn('seek: this frame was not made by Seek; staying empty'); });
+  // in a frame, the panel answers only when overlay.js made it (first.js checks that, ahead of the other scripts)
+  const { vetted } = First;
   window.addEventListener('message', (e) => {
-    if (!trusted || e.source !== window.parent || !e.data || typeof e.data.seek !== 'string') return;
+    if (!First.trusted || e.source !== window.parent || !e.data || typeof e.data.seek !== 'string') return;
     if (e.data.seek === 'focus') P.opened(e.data);
     else if (e.data.seek === 'close-request') P.close();
     else if (e.data.seek === 'shot' && S.open) P.setGlass(e.data.shot, e.data.pre);
@@ -99,7 +98,9 @@
 
   Promise.all([Core.ready, vetted]).then(([, ok]) => {
     if (!ok) return;
-    if (P.inFrame) window.parent.postMessage({ seek: 'ready' }, '*');
-    else P.opened(); // the toolbar popup or Seek's own window: open at once
+    if (!P.inFrame) return P.opened(); // the toolbar popup or Seek's own window: open at once
+    window.parent.postMessage({ seek: 'ready' }, '*');
+    // loaded ahead of the shortcut: have the rows ready too. An open in the meantime reads the browser itself.
+    if (!S.open) Core.preload().catch((e) => console.warn('seek: nothing loaded ahead:', e));
   });
 })();

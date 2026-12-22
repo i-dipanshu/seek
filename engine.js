@@ -2,16 +2,8 @@
 // and the sections shown for what you typed. Matching is in match.js, browser calls in tabs.js.
 (() => {
   const api = globalThis.browser || globalThis.chrome;
-  const { quality, frecency, norm, hostOf } = Match;
-  const params = new URLSearchParams(location.search);
-  // frame: over the page (overlay.js); popup: the toolbar popup, on pages no extension may cover; window: last resort
-  const mode = params.has('popup') ? 'popup' : params.has('window') ? 'window' : 'frame';
-  const root = document.documentElement;
-  root.classList.add(`in-${mode}`);
-  const media = matchMedia('(prefers-color-scheme: dark)');
-  const theme = () => { root.dataset.theme = media.matches ? 'dark' : 'light'; };
-  theme();
-  media.addEventListener('change', theme);
+  const { quality, frecency, norm, hostOf, prep } = Match;
+  const { mode } = First; // how the panel is shown, and the theme, are settled in first.js
 
   const GOOGLE_APPS = [
     { n: 'Mail', u: 'https://mail.google.com/mail/u/?authuser=', host: 'mail.google.com', k: 'gmail email inbox' },
@@ -29,6 +21,8 @@
   const GH_REPOS = 40; // repos you visited, offered as rows you can ⇥ into
   const INSIDE_MIN = 3; // letters typed before the text of your open pages is searched
   const PICK_PREFIX = 24, PICK_KEEP = 6, QUERIES_KEEP = 20, TOP_PICKS = 2, HISTORY_PRELOAD = 1500;
+  const INSIDE_BATCH_MS = 60; // lines found inside tabs are drawn as tabs answer, at most this often
+  const IDLE_WAIT_MS = 500, IDLE_SLICE_MS = 8, IDLE_SPARE_MS = 1; // idle work: start by, and how long one turn may run
 
   // ---------- settings, and what you picked: per typed prefix, plus the searches you ran (↑ brings them back) ----------
   let settings = { accounts: [], links: [] };
@@ -72,29 +66,52 @@
   const sig = (d) => [d.here?.id, d.tabs.map((r) => `${r.tab.id}${r.u}${r.n}${r.tab.pinned ? 1 : 0}${r.tab.audible ? 1 : 0}`).join('|'),
     d.closed.length, d.closed[0]?.u, d.bookmarks.length, d.top.length, d.recent.length, d.recent[0]?.u].join('#');
   let lastSig = '';
-  // returns whether anything changed
-  async function load() {
-    const [here, tabs, closed, bookmarks, top, recent] = await Promise.all([Browser.here(hostId), Browser.tabs(), Browser.closed(),
-      Browser.bookmarks(), Browser.topSites(), Browser.history('', HISTORY_PRELOAD)]);
-    data = { here, tabs, closed, bookmarks, top, recent, extra: data.extra, windows: new Set(tabs.map((r) => r.tab.windowId)).size };
+  function mark() {
     const now = sig(data), changed = now !== lastSig;
     lastSig = now;
     if (changed) src = null;
     return changed;
   }
+  // Returns whether anything changed. The history is the slow answer (up to HISTORY_PRELOAD pages): load() doesn't wait
+  // for it, so tabs draw first; `rest` resolves once it is in, again with whether anything changed.
+  let rest = Promise.resolve(false), loads = 0;
+  async function load() {
+    const my = ++loads;
+    const recent = Browser.history('', HISTORY_PRELOAD);
+    const [here, tabs, closed, bookmarks, top] = await Promise.all([Browser.here(hostId), Browser.tabs(), Browser.closed(),
+      Browser.bookmarks(), Browser.topSites()]);
+    data = { ...data, here, tabs, closed, bookmarks, top, windows: new Set(tabs.map((r) => r.tab.windowId)).size };
+    rest = recent.then((list) => {
+      if (my !== loads) return false; // a later load's history is on its way
+      data = { ...data, recent: list };
+      return mark();
+    });
+    return mark();
+  }
   // the text of your open pages: each page's Seek finds the lines with every word (overlay.js); nothing leaves the browser
-  let found = { q: '', rows: [] };
-  async function inside(text) {
+  // onPart: called as tabs answer, so the first lines show without waiting for the slowest page
+  let found = { q: '', rows: [] }, finds = 0;
+  async function inside(text, onPart = null) {
     const q = text.trim().toLowerCase();
     if (q.length < INSIDE_MIN || q.startsWith('/')) return false;
+    const my = ++finds, hits = [];
     const byId = new Map(data.tabs.map((r) => [r.tab.id, r]));
-    const rows = (await Browser.find(q)).sort((a, b) => b.count - a.count).flatMap((f) => {
+    const rowsOf = (list) => [...list].sort((a, b) => b.count - a.count).flatMap((f) => {
       const t = byId.get(f.tabId);
       return t ? f.hits.slice(0, 2).map((line, i) => ({ kind: 'found', id: `in:${f.tabId}:${i}`, n: line, u: t.u, tab: t.tab, q, meta: t.n,
         count: f.count, current: t.tab.id === data.here?.id })) : [];
     });
-    found = { q, rows };
-    return rows.length > 0;
+    let timer = 0;
+    const part = (hit) => {
+      hits.push(hit);
+      if (!onPart || timer) return;
+      timer = setTimeout(() => { timer = 0; if (my !== finds) return; found = { q, rows: rowsOf(hits) }; onPart(); }, INSIDE_BATCH_MS);
+    };
+    const all = await Browser.find(q, part);
+    clearTimeout(timer);
+    if (my !== finds) return false; // a later search has taken over
+    found = { q, rows: rowsOf(all) };
+    return found.rows.length > 0;
   }
   async function moreHistory(text) {
     const q = text.trim();
@@ -167,8 +184,25 @@
       .map(({ u, r }) => ({ kind: 'link', id: `gh:r:${r.full}`, n: r.full, u, k: 'github repo', gh: r.full, meta: 'Repository', uses: mem.usage[norm(u)] || 0 }));
     const chats = Chats.index([...tabs, ...hist]), gw = Google.context([...tabs, ...hist], allAccounts);
     src = { tabs, accounts, links, sites, hist, marks, closed, commands: Commands.list(context()), open, gh, repos, chats, gw };
+    warm(src);
     return src;
   }
+  // the words of every row are worked out while nothing else is going on, a few at a time, so the first letter typed
+  // doesn't wait for them (match.js would otherwise do it for all rows on that keystroke)
+  const idle = globalThis.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: IDLE_WAIT_MS })
+    : (fn) => setTimeout(() => { const t = performance.now(); fn({ timeRemaining: () => IDLE_SLICE_MS - (performance.now() - t) }); }, IDLE_SLICE_MS);
+  function warm(s) {
+    const rows = [s.tabs, s.hist, s.accounts, s.links, s.repos, s.sites, s.marks, s.closed, s.commands].flat();
+    let i = 0;
+    const step = (deadline) => {
+      if (s !== src) return; // the rows were rebuilt: that build warms its own
+      do prep(rows[i++]); while (i < rows.length && deadline.timeRemaining() > IDLE_SPARE_MS);
+      if (i < rows.length) idle(step);
+    };
+    if (rows.length) idle(step);
+  }
+  // ahead of the first open (the panel is loaded early in the tab you are looking at): read the browser and build the rows
+  const preload = () => load().then(() => rest).then(() => idle(() => { sources(); }));
   const context = () => ({ here: data.here, tabs: data.tabs.map((r) => r.tab), closed: data.closed, windows: data.windows, mode,
     marked: new Set(data.bookmarks.map((b) => norm(b.u))) });
 
@@ -260,7 +294,7 @@
     return out;
   }
 
-  window.Core = { mode, ready, host, load, moreHistory, inside, forget, sections, learn, keyOf, context, filters: FILTERS, github: () => sources().gh,
+  window.Core = { mode, ready, host, load, preload, moreHistory, inside, forget, sections, learn, keyOf, context, filters: FILTERS, github: () => sources().gh,
     chats: () => sources().chats, google: () => sources().gw,
-    get data() { return data; }, queries: () => mem.queries };
+    get data() { return data; }, get rest() { return rest; }, queries: () => mem.queries };
 })();

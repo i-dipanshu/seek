@@ -114,7 +114,8 @@
   // ---------- the text of open pages: each page's Seek (overlay.js) answers with the lines that hold every word ----------
   const FIND_WAIT_MS = 800, FIND_TABS = 80; // a page slower than this is left out; at most this many pages are asked
   const sleep = (t) => new Promise((r) => setTimeout(r, t, null));
-  async function find(q) {
+  // onHit: called with each page's answer as it arrives
+  async function find(q, onHit = null) {
     if (!has('tabs')) return [];
     const list = (await api.tabs.query({})).filter((t) => /^https?:/.test(t.url || '') && !t.discarded).slice(0, FIND_TABS);
     const viaPage = (t) => api.tabs.sendMessage(t.id, { seek: 'find', q }).catch(() => null);
@@ -126,11 +127,17 @@
       if (r == null && has('scripting')) r = await Promise.race([viaScript(t), sleep(FIND_WAIT_MS)]);
       return r;
     };
-    const res = await Promise.all(list.map(async (t) => { const r = await ask(t); return r?.count ? { tabId: t.id, ...r } : null; }));
+    const res = await Promise.all(list.map(async (t) => {
+      const r = await ask(t), hit = r?.count ? { tabId: t.id, ...r } : null;
+      if (hit && onHit) onHit(hit);
+      return hit;
+    }));
     return res.filter(Boolean);
   }
-  // runs inside the page, on its own: the same search as overlay.js's findText
+  // runs inside the page, on its own: the same search as overlay.js's findText, and through it when the page has one
+  // (it keeps the page's text between searches)
   function findInPage(q) {
+    if (typeof window.__seek?.find === 'function') return window.__seek.find(q);
     const ws = String(q || '').toLowerCase().split(/\s+/).filter((w) => w.length > 1);
     if (!ws.length || !document.body) return null;
     const hits = [];

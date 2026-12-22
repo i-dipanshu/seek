@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+**Quicker to open and to search**
+- The panel loads a moment after you look at a tab, so the first open there is as quick as the rest. It is let go ten
+  minutes after you leave the tab.
+- When the shortcut comes first, the search box shows while the rest loads, and open tabs are listed before the history.
+- "Inside Your Tabs" shows lines as each tab answers, and a page's text is read again only after the page changes.
+- The panel's frame sits in a closed shadow root, so a website cannot read its address.
+
+**Keys**
+- ⌥Space closes Seek as well as opening it, in every browser (it only opened in Orion).
+- Seek no longer takes ⌘T in Orion: it opens the browser's new tab again.
+
+**Fixed**
+- A second, rounder corner showed inside the panel's corners in browsers that draw squircles.
+
 ## 0.4.0 (December 2026; 0.4.1 on Firefox Add-ons)
 
 **New: plain-words search.** Start with a site's name and say what you want. No tokens, no API calls.

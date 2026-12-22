@@ -6,9 +6,9 @@ Seek has no server and no analytics. It sends no data to its developer or to any
 
 | Data | Why | Where it stays |
 | --- | --- | --- |
-| Open tabs (titles, addresses) | to search and switch to them | read when you open Seek; not stored |
+| Open tabs (titles, addresses) | to search and switch to them | read when you open Seek, and a moment after you look at a tab so the first open is quick; not stored |
 | History, bookmarks, recently closed tabs, top sites | to search them and to fill the dock at first | read from the browser; not copied |
-| The text of your open pages | "Inside Your Tabs": to find your words in them | read only while you search, inside each page; never stored or sent |
+| The text of your open pages | "Inside Your Tabs": to find your words in them | read only when you search, inside each page, and kept in that page's memory until the page changes; never written to disk or sent |
 | Pictures of tabs you look at | previews in the panel and the dock | the browser's extension storage on this device, for your most recent tabs; deleted when a tab closes |
 | Google account addresses found in Gmail tab titles, and links you add | to search each account and your own links | the browser's synced extension storage (synced only by your browser, to your own browser profile) |
 | What you picked for each search | to rank your usual picks first | extension storage on this device |

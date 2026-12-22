@@ -6,16 +6,29 @@
   const TRACKING = /^(utm_\w+|fbclid|gclid|mc_eid|ref_src|igshid)$/i;
   const MIN = 6e4, HOUR = 36e5, DAY = 864e5;
   const words = (s) => (s || '').toLowerCase().split(SPLIT).filter(Boolean);
-  const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\d?\./, ''); } catch { return ''; } };
+  // an address is taken apart once: building the rows asks for the same few thousand again and again
+  const REMEMBERED = 8000;
+  function once(fn) {
+    const seen = new Map();
+    return (u) => {
+      let v = seen.get(u);
+      if (v !== undefined) return v;
+      if (seen.size >= REMEMBERED) seen.clear();
+      v = fn(u);
+      seen.set(u, v);
+      return v;
+    };
+  }
+  const hostOf = once((u) => { try { return new URL(u).hostname.replace(/^www\d?\./, ''); } catch { return ''; } });
 
   // the same page twice: no hash, no tracking parameters, no www, no trailing slash
-  function norm(u) {
+  const norm = once((u) => {
     try {
       const x = new URL(u);
       [...x.searchParams.keys()].forEach((k) => { if (TRACKING.test(k)) x.searchParams.delete(k); });
       return `${x.protocol}//${x.host.replace(/^www\./, '')}${x.pathname.replace(/\/$/, '')}${x.search}`.toLowerCase();
     } catch { return (u || '').toLowerCase(); }
-  }
+  });
 
   // true when b is a with one letter added, dropped, changed, or two neighbours swapped
   function oneOff(a, b) {
